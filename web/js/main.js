@@ -92,7 +92,8 @@ new PinButton({ toast, sound }).load();
 new HistoryView({
     history,
     sound,
-    onSelect(text) {
+    onSelect(text, id) {
+        history.continueNote(id);
         // Saved sessions are trimmed; dictated text ends with a space, so the next phrase must not stick to the last word.
         const loaded = `${text} `;
         editor.setText(loaded);
@@ -146,6 +147,7 @@ function startNewNote() {
     panels.close('semantic');
     const text = corrected.value.trim() || editor.value.trim();
     if (text) history.add(text);
+    history.startNote();
     editor.setText('');
     corrected.clear();
     dictation.moveTo(0);

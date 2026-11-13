@@ -3,12 +3,15 @@ import { shouldSaveSession } from '../core/sessions.js';
 import { STORAGE_KEYS } from '../config.js';
 
 /**
- * Saved dictation sessions. The server file is the source of truth;
+ * Saved dictation sessions. One note is one entry: while it is being worked on, each save
+ * becomes a revision of it (`revisions` holds the older versions, newest first) instead of
+ * another entry repeating the same text. The server file is the source of truth;
  * localStorage is a backup for when the server cannot be reached.
  */
 export class SessionHistory extends Emitter {
     items = [];
     #lastSaved = '';
+    #activeId = null;
     #storage;
     #fetch;
 
@@ -34,19 +37,40 @@ export class SessionHistory extends Emitter {
         const trimmed = text.trim();
         if (!shouldSaveSession(trimmed, this.#lastSaved)) return false;
         this.#lastSaved = trimmed;
-        this.items.unshift({ id: crypto.randomUUID(), ts: new Date().toISOString(), text: trimmed });
+        const ts = new Date().toISOString();
+        const current = this.items.find(s => s.id === this.#activeId);
+        if (current) {
+            current.revisions = [{ ts: current.ts, text: current.text }, ...(current.revisions ?? [])];
+            Object.assign(current, { ts, text: trimmed });
+            this.items = [current, ...this.items.filter(s => s !== current)];
+        } else {
+            this.#activeId = crypto.randomUUID();
+            this.items.unshift({ id: this.#activeId, ts, text: trimmed, revisions: [] });
+        }
         this.#changed();
         return true;
     }
 
+    /** The next `add` starts a new entry (a fresh note). */
+    startNote() {
+        this.#activeId = null;
+    }
+
+    /** The next `add` becomes a revision of this entry (a saved note was reopened). */
+    continueNote(id) {
+        this.#activeId = id;
+    }
+
     remove(id) {
         this.items = this.items.filter(s => s.id !== id);
+        if (id === this.#activeId) this.#activeId = null;
         if (!this.items.length) this.#lastSaved = '';
         this.#changed();
     }
 
     clear() {
         this.items = [];
+        this.#activeId = null;
         this.#lastSaved = '';
         this.#changed();
     }

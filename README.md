@@ -382,6 +382,7 @@ Nieznany język używa reguł polskich. Nowy język to nowy plik z regułami i w
 - Rozpoznawanie mowy w Chrome korzysta z chmury: przy błędzie sieci dyktowanie jest ponawiane (1 s, 2 s, 4 s), a potem łagodnie przerywane z zachowaniem tekstu.
 - Zewnętrzne AI (Claude/OpenAI): limit czasu żądania, czytelne komunikaty, automatyczny powrót po odzyskaniu sieci i awaryjne przełączenie na Gemini Nano.
 - Historia sesji ma kopię w `localStorage`, gdy serwer jest niedostępny.
+- Jedna notatka to jeden wpis w historii: kolejne zapisy tej samej notatki są jej wersjami. Po prawej stronie wpisu widać licznik wersji (np. `3/5`) i strzałki `‹` `›` do przechodzenia między nimi; kliknięcie wpisu wczytuje wyświetlaną wersję.
 
 ## Licencja
 

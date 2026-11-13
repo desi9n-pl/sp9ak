@@ -140,6 +140,10 @@
     white-space: nowrap;
     text-overflow: ellipsis;
 }
+.sess-stepper { display: flex; flex-shrink: 0; align-items: center; gap: 2px; }
+.sess-count { min-width: 3ch; font-size: 12px; text-align: center; color: var(--faint); font-variant-numeric: tabular-nums; }
+.sess-step { font-size: 17px; }
+.sess-step:disabled { opacity: 0.3; cursor: default; }
 .sess-del { flex-shrink: 0; font-size: 17px; }
 .sess-del:hover { color: var(--danger); }
 #clearAllBtn:hover { border-color: var(--danger); color: var(--danger); }

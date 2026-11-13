@@ -155,10 +155,35 @@ describe('HistoryView', () => {
         const onSelect = vi.fn();
         new HistoryView({ history, onSelect }).render();
         click($('historyList').querySelector('.sess-body'));
-        expect(onSelect).toHaveBeenCalledWith('notatka');
+        expect(onSelect).toHaveBeenCalledWith('notatka', 'abc');
         click($('historyList').querySelector('.sess-del'));
         expect(history.remove).toHaveBeenCalledWith('abc');
         expect(onSelect).toHaveBeenCalledTimes(1);
+    });
+
+    it('walks through the revisions of a note and loads the one on display', () => {
+        const history = new FakeHistory();
+        history.items = [{
+            id: 'n', ts: '2026-03-01T10:30:00Z', text: 'wersja trzecia',
+            revisions: [{ ts: '2026-03-01T10:20:00Z', text: 'wersja druga' }, { ts: '2026-03-01T10:10:00Z', text: 'wersja pierwsza' }],
+        }];
+        const onSelect = vi.fn();
+        new HistoryView({ history, onSelect }).render();
+        const list = $('historyList');
+        expect(list.querySelector('.sess-count').textContent).toBe('3/3');
+        const [older, newer] = list.querySelectorAll('.sess-step');
+        expect(newer.disabled).toBe(true);
+        click(older);
+        expect(list.querySelector('.sess-count').textContent).toBe('2/3');
+        click(list.querySelector('.sess-body'));
+        expect(onSelect).toHaveBeenCalledWith('wersja druga', 'n');
+    });
+
+    it('shows no counter for a note with a single version', () => {
+        const history = new FakeHistory();
+        history.items = [{ id: 'n', ts: '2026-03-01T10:30:00Z', text: 'jedyna', revisions: [] }];
+        new HistoryView({ history, onSelect: vi.fn() }).render();
+        expect($('historyList').querySelector('.sess-stepper')).toBeNull();
     });
 
     it('clears everything only after confirmation', () => {

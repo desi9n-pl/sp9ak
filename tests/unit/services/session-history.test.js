@@ -57,6 +57,7 @@ describe('load', () => {
 describe('add', () => {
     it('puts the newest session first, trimmed, with an id and timestamp', () => {
         history.add('  pierwsza notatka  ');
+        history.startNote();
         history.add('druga notatka');
         expect(history.items.map(s => s.text)).toEqual(['druga notatka', 'pierwsza notatka']);
         expect(history.items[0].id).toBeTruthy();
@@ -88,9 +89,39 @@ describe('add', () => {
     });
 });
 
+describe('revisions', () => {
+    it('keeps further saves of the same note as revisions of one entry', () => {
+        history.add('pierwsza wersja notatki');
+        history.add('pierwsza wersja notatki i dalszy ciąg');
+        expect(history.items).toHaveLength(1);
+        expect(history.items[0].text).toBe('pierwsza wersja notatki i dalszy ciąg');
+        expect(history.items[0].revisions.map(r => r.text)).toEqual(['pierwsza wersja notatki']);
+    });
+
+    it('starts a new entry after startNote and moves a continued entry to the top', () => {
+        history.add('pierwsza notatka');
+        history.startNote();
+        history.add('druga notatka');
+        const first = history.items[1].id;
+        history.continueNote(first);
+        history.add('pierwsza notatka rozszerzona');
+        expect(history.items.map(s => s.text)).toEqual(['pierwsza notatka rozszerzona', 'druga notatka']);
+        expect(history.items[0].revisions).toHaveLength(1);
+    });
+
+    it('forgets the active note when it is removed', () => {
+        history.add('notatka do usunięcia');
+        history.remove(history.items[0].id);
+        history.add('nowa notatka po usunięciu');
+        expect(history.items).toHaveLength(1);
+        expect(history.items[0].revisions).toEqual([]);
+    });
+});
+
 describe('remove and clear', () => {
     it('removes one session', () => {
         history.add('pierwsza notatka');
+        history.startNote();
         history.add('druga notatka');
         history.remove(history.items[0].id);
         expect(history.items.map(s => s.text)).toEqual(['pierwsza notatka']);
