@@ -36,6 +36,16 @@ describe('LoudnessTracker', () => {
         expect(phrase(tracker, 90)).toBe(true);
     });
 
+    it('relearns the level when every phrase turns loud, instead of shouting all of them', () => {
+        const tracker = new LoudnessTracker({ speechLevel: 20 });
+        for (let i = 0; i < 4; i++) phrase(tracker, 40);
+        expect(phrase(tracker, 90)).toBe(true);
+        expect(phrase(tracker, 90)).toBe(true);
+        expect(phrase(tracker, 90)).toBe(false);
+        expect(phrase(tracker, 90)).toBe(false);
+        expect(phrase(tracker, 40)).toBe(false);
+    });
+
     it('returns false for a phrase without any speech frames', () => {
         const tracker = new LoudnessTracker({ speechLevel: 20 });
         tracker.record(3);

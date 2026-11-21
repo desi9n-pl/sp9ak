@@ -1,6 +1,8 @@
 const MIN_SEGMENTS = 3;
 const LOUD_RATIO = 1.5;
 const BASELINE_WEIGHT = 0.2;
+// Shouting is brief. More loud phrases in a row mean the usual level moved (closer to the mic, a louder room).
+const MAX_LOUD_RUN = 2;
 
 /**
  * Learns the speaker's usual voice level and flags phrases that stand out above it.
@@ -11,6 +13,7 @@ export class LoudnessTracker {
     #frames = 0;
     #baseline = 0;
     #segments = 0;
+    #loudRun = 0;
 
     constructor({ speechLevel }) {
         this.speechLevel = speechLevel;
@@ -29,7 +32,15 @@ export class LoudnessTracker {
         const mean = this.#sum / this.#frames;
         this.#sum = 0;
         this.#frames = 0;
-        const loud = this.#segments >= MIN_SEGMENTS && mean > this.#baseline * LOUD_RATIO;
+        let loud = this.#segments >= MIN_SEGMENTS && mean > this.#baseline * LOUD_RATIO;
+        if (loud && this.#loudRun >= MAX_LOUD_RUN) {
+            // the level shifted for good: relearn it instead of writing everything in capitals
+            loud = false;
+            this.#baseline = mean;
+            this.#loudRun = 0;
+            return false;
+        }
+        this.#loudRun = loud ? this.#loudRun + 1 : 0;
         // a shout must not drag the baseline up, or the next one would no longer stand out
         if (!loud) {
             this.#baseline = this.#segments === 0 ? mean : this.#baseline * (1 - BASELINE_WEIGHT) + mean * BASELINE_WEIGHT;
