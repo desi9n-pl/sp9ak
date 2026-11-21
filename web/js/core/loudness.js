@@ -1,8 +1,10 @@
-const MIN_SEGMENTS = 3;
-const LOUD_RATIO = 1.5;
+// Phrase boundaries come from the recognizer and the level of ordinary speech varies a lot,
+// so only a clear shout may switch capitals on: better to miss one than to shout at a normal voice.
+const MIN_SEGMENTS = 5;
+const LOUD_RATIO = 2;
 const BASELINE_WEIGHT = 0.2;
-// Shouting is brief. More loud phrases in a row mean the usual level moved (closer to the mic, a louder room).
-const MAX_LOUD_RUN = 2;
+// Shouting is brief. A second loud phrase in a row means the usual level moved (closer to the mic, a louder room).
+const MAX_LOUD_RUN = 1;
 
 /**
  * Learns the speaker's usual voice level and flags phrases that stand out above it.

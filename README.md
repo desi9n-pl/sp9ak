@@ -314,7 +314,7 @@ Aplikacja pojawi się w menu systemowym w kategorii **Biuro** (polecenie `sp9ak`
 
 ## WIELKIE LITERY dla głośniejszych fraz
 
-Chip **Aa** na dolnym pasku (domyślnie wyłączony) włącza analizę głośności głosu. Aplikacja uczy się Twojego zwykłego poziomu (po kilku pierwszych frazach), a fraza wypowiedziana wyraźnie głośniej (ok. 1,5× średniej) zostanie zapisana wielkimi literami. Rozpoznawanie działa na całych frazach, nie na pojedynczych słowach.
+Chip **Aa** na dolnym pasku (domyślnie wyłączony) włącza analizę głośności głosu. Aplikacja uczy się Twojego zwykłego poziomu (po kilku pierwszych frazach), a fraza wypowiedziana dużo głośniej (ok. 2× średniej) zostanie zapisana wielkimi literami. Gdy głośniejsza jest druga fraza z rzędu, aplikacja uznaje, że zmienił się Twój zwykły poziom (bliżej mikrofonu, głośniejsze pomieszczenie), i uczy się go od nowa. Rozpoznawanie działa na całych frazach, nie na pojedynczych słowach.
 
 ## Sygnały dźwiękowe
 
