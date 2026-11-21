@@ -316,6 +316,16 @@ Aplikacja pojawi się w menu systemowym w kategorii **Biuro** (polecenie `sp9ak`
 
 Chip **Aa** na dolnym pasku (domyślnie wyłączony) włącza analizę głośności głosu. Aplikacja uczy się Twojego zwykłego poziomu (po kilku pierwszych frazach), a fraza wypowiedziana dużo głośniej (ok. 2× średniej) zostanie zapisana wielkimi literami. Gdy głośniejsza jest druga fraza z rzędu, aplikacja uznaje, że zmienił się Twój zwykły poziom (bliżej mikrofonu, głośniejsze pomieszczenie), i uczy się go od nowa. Rozpoznawanie działa na całych frazach, nie na pojedynczych słowach.
 
+## Szybka zmiana wielkości liter i stylu
+
+Gdy zaznaczysz tekst w dolnym okienku („Tekst po korekcie AI"), przy jego nagłówku, po prawej stronie, pojawiają się maleńkie przyciski.
+Zmieniają tylko zaznaczony fragment, który zostaje zaznaczony, więc można od razu wypróbować kolejny styl:
+`ABC` (WIELKIE), `abc` (małe), `Abc` (normalna wielkość liter: początek każdego zdania; w angielskim także samodzielne „I"),
+`Ab Cd` (każde słowo wielką literą), `a_b` (snake_case), `a-b` (kebab-case), `AbCd` (PascalCase) i `abCd` (camelCase) i `Ab1` (usuwa znaki specjalne: zostają litery łacińskie, także polskie, cyfry i odstępy).
+Wielkość liter uwzględnia wybrany język (PL / EN). Style identyfikatorów usuwają interpunkcję i rozpoznają też słowa
+zapisane już jako camelCase. Zmiana dotyczy dolnego okienka (kopiowanie bierze stąd tekst) i znika, gdy treść górnego
+okienka się zmieni i korekta wyrenderuje się od nowa (`web/js/core/text-case.js`, `web/js/ui/case-bar.js`).
+
 ## Sygnały dźwiękowe
 
 Aplikacja odpowiada krótkimi, cichymi sygnałami generowanymi w przeglądarce (Web Audio API, bez plików dźwiękowych). Domyślnie są włączone. Wyłączysz je w **Motyw i ustawienia** → **Dźwięki**.

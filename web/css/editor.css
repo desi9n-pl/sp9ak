@@ -22,6 +22,27 @@
     letter-spacing: 0.07em;
     color: var(--muted);
 }
+/* Heading line with the case buttons pushed to the right; its height stays put while they come and go. */
+.ta-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    min-height: 24px;
+}
+.case-bar { display: flex; gap: 2px; margin-left: auto; }
+.case-bar[hidden] { display: none; }
+.case-btn {
+    height: 20px;
+    min-height: 20px;
+    min-width: 0;
+    padding: 0 5px;
+    font-size: 11px;
+    font-weight: 600;
+    line-height: 1;
+    white-space: nowrap;
+}
+
 .ta-inner {
     flex: 1;
     min-height: 0;
