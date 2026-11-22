@@ -59,6 +59,7 @@ const loudness = new LoudnessTracker({ speechLevel: SPEECH_LEVEL });
 const loudToggle = new LoudToggle({ storage, sound });
 const dictation = new Dictation({
     editor,
+    log,
     loudness: { tracker: loudness, enabled: () => loudToggle.enabled },
     createRecognition: () => (SpeechRecognition ? new SpeechRecognition() : null),
 });

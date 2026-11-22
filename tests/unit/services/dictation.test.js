@@ -750,3 +750,57 @@ describe('stopping survives random event orders', () => {
         vi.restoreAllMocks();
     });
 });
+
+describe('diagnostic log (to trace lost words)', () => {
+    let log;
+    const lines = () => log.entries.map(([level, message]) => `${level}: ${message}`);
+
+    beforeEach(() => {
+        log = { entries: [] };
+        for (const level of ['info', 'warn', 'err']) log[level] = message => log.entries.push([level, message]);
+        dictation = new Dictation({ editor, createRecognition: () => recognition, log });
+    });
+
+    it('logs phrases, the engine ending on its own and the gap before it listens again', () => {
+        dictation.start();
+        recognition.say('dzień dobry');
+        vi.advanceTimersByTime(5000);
+        recognition.end(); // Chrome ends the session after silence; the restart is immediate here
+        expect(lines()).toEqual([
+            'info: Dyktowanie: start (pl-PL)',
+            'info: Silnik: słucha',
+            'info: Fraza: «dzień dobry»',
+            'info: Silnik: koniec sesji po 5.0 s, sam (wznawiam)',
+            'warn: Silnik: wznowiony po 0 ms przerwy (mowa w tym czasie przepada)',
+        ]);
+    });
+
+    it('logs an unfinished phrase frozen when the engine ends mid-phrase', () => {
+        dictation.start();
+        recognition.say('ala ma', false);
+        recognition.end();
+        expect(lines()).toContain('warn: Silnik skończył przed końcem frazy, zapisuję ją taką, jak była: «ala ma»');
+    });
+
+    it('logs errors, silence, nomatch and an unfinished phrase taken out by typing', () => {
+        dictation.start();
+        recognition.fail('no-speech');
+        recognition.onnomatch();
+        recognition.say('raz dwa', false);
+        editor.type('x', 0);
+        recognition.fail('network');
+        expect(lines()).toEqual(expect.arrayContaining([
+            'info: Silnik: cisza (no-speech)',
+            'warn: Silnik: usłyszał mowę, ale niczego nie rozpoznał (nomatch)',
+            'warn: Edycja w trakcie frazy: zdjęta z pola, czeka na ponowienie: «raz dwa»',
+            'err: Silnik: błąd network',
+        ]));
+    });
+
+    it('marks the end of a stopped dictation as such', () => {
+        dictation.start();
+        dictation.stop();
+        recognition.end();
+        expect(lines().slice(-2)).toEqual(['info: Silnik: koniec sesji po 0.0 s, po zatrzymaniu', 'info: Dyktowanie: koniec']);
+    });
+});

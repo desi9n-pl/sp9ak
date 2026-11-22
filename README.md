@@ -148,6 +148,12 @@ Po uruchomieniu aplikacja wykonuje automatyczny test Gemini Nano. Obserwuj wska�
 
 Aby zobaczyć szczegółowe logi diagnostyczne: kliknij ikonę **☰** (ustawienia) → **Pokaż logi**.
 
+Logi zapisują też przebieg dyktowania: każdą rozpoznaną frazę, sesje silnika mowy (kiedy Chrome sam kończy
+sesję i po ilu milisekundach wraca — słowa powiedziane w tej przerwie przepadają), ciszę, `nomatch`, błędy
+oraz frazy zdjęte z pola przez pisanie w trakcie dyktowania. Gdy zginie fragment tekstu, porównaj
+w logach, czy wypadł na przerwę silnika, czy silnik w ogóle go nie zwrócił. Logi są tylko w pamięci, więc
+przejrzyj je przed odświeżeniem strony.
+
 ### Co powinno pojawić się w logach przy poprawnym działaniu:
 
 ```
