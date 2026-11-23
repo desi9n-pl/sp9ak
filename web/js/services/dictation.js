@@ -63,6 +63,7 @@ export class Dictation extends Emitter {
     // languages recognized on the device instead of in Chrome's cloud
     #localLanguages = new Set();
     #deaf = false;
+    #speechEndedAt = null;
     #recoverTimer = null;
     // when the engine last reported `start` / `end`, for the logged session length and restart gap
     #engineStartedAt = null;
@@ -245,10 +246,19 @@ export class Dictation extends Emitter {
         rec.onend = () => this.#onEnd();
         rec.onnomatch = () => this.#log.warn('Silnik: usłyszał mowę, ale niczego nie rozpoznał (nomatch)');
         rec.onspeechstart = () => {
+            this.#speechEndedAt = null;
             this.#log.info('Silnik: wykrył mowę');
             this.#setDeaf(false);
         };
-        rec.onspeechend = () => this.#log.info('Silnik: koniec mowy');
+        rec.onspeechend = () => {
+            this.#speechEndedAt = Date.now();
+            this.#log.info('Silnik: koniec mowy');
+        };
+        // whether audio kept flowing while the engine was failing
+        rec.onaudiostart = () => this.#log.info('Silnik: audio start');
+        rec.onaudioend = () => this.#log.info('Silnik: audio koniec');
+        rec.onsoundstart = () => this.#log.info('Silnik: dźwięk');
+        rec.onsoundend = () => this.#log.info('Silnik: koniec dźwięku');
     }
 
     #logEngineStart() {
@@ -352,13 +362,21 @@ export class Dictation extends Emitter {
             const { transcript } = event.results[i][0];
             if (event.results[i].isFinal) {
                 finals += `${this.#shout() ? transcript.toUpperCase() : transcript} `;
-                this.#log.info(`Fraza: «${transcript.trim()}»`);
+                this.#log.info(`Fraza: «${transcript.trim()}»${this.#phraseDetails(event.results[i][0])}`);
             } else interim += transcript;
         }
         this.span.final += finals;
         this.span.interim = interim;
         this.#applyPendingBreak();
         this.#write(this.span.final, interim);
+    }
+
+    /** Confidence, delay after the end of speech and engine kind of a final phrase, to compare engines. */
+    #phraseDetails({ confidence }) {
+        const parts = [this.#localLanguages.has(this.language) ? 'lokalny' : 'chmura'];
+        if (typeof confidence === 'number') parts.push(`pewność ${confidence.toFixed(2)}`);
+        if (this.#speechEndedAt !== null) parts.push(`${Date.now() - this.#speechEndedAt} ms po końcu mowy`);
+        return ` [${parts.join(', ')}]`;
     }
 
     /** Closes the phrase for the loudness tracker; true when it should be written in capitals. */
@@ -372,7 +390,7 @@ export class Dictation extends Emitter {
             this.#log.info('Silnik: cisza (no-speech)');
             return;
         }
-        this.#log.err(`Silnik: błąd ${error}`);
+        this.#log.err(`Silnik: błąd ${error} (przeglądarka ${navigator.onLine === false ? 'offline' : 'online'}, ${this.#localLanguages.has(this.language) ? 'lokalny' : 'chmura'}${error === 'network' ? `, ${this.#networkFailures + 1}. z rzędu` : ''})`);
         // fatal errors end the dictation with their own error cue; the others leave the user talking into a dead engine
         if (this.#listening && !FATAL_ERRORS.includes(error)) {
             this.emit('interrupted', { error });

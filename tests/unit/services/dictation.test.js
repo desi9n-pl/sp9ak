@@ -60,7 +60,10 @@ beforeEach(() => {
     events = {};
     ['status', 'started', 'stopped', 'toast', 'finished', 'began', 'ended', 'interrupted', 'deaf'].forEach(record);
 });
-afterEach(() => vi.useRealTimers());
+afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+});
 
 const lastStatus = () => events.status.at(-1);
 
@@ -830,7 +833,7 @@ describe('diagnostic log (to trace lost words)', () => {
         expect(lines()).toEqual([
             'info: Dyktowanie: start (pl-PL, chmura)',
             'info: Silnik: słucha',
-            'info: Fraza: «dzień dobry»',
+            'info: Fraza: «dzień dobry» [chmura]',
             'info: Silnik: koniec sesji po 5.0 s, sam (wznawiam)',
             'warn: Silnik: wznowiony po 0 ms przerwy (mowa w tym czasie przepada)',
         ]);
@@ -854,7 +857,7 @@ describe('diagnostic log (to trace lost words)', () => {
             'info: Silnik: cisza (no-speech)',
             'warn: Silnik: usłyszał mowę, ale niczego nie rozpoznał (nomatch)',
             'warn: Edycja w trakcie frazy: zdjęta z pola, czeka na ponowienie: «raz dwa»',
-            'err: Silnik: błąd network',
+            'err: Silnik: błąd network (przeglądarka online, chmura, 1. z rzędu)',
         ]));
     });
 
