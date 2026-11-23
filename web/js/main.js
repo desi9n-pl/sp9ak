@@ -2,6 +2,7 @@ import { MIN_AUTOSAVE_LENGTH } from './core/sessions.js';
 import { AiAssistant } from './services/ai-assistant.js';
 import { LoudnessTracker } from './core/loudness.js';
 import { LoudToggle } from './ui/loud-toggle.js';
+import { prepareLocalSpeech } from './services/local-speech.js';
 import { Dictation } from './services/dictation.js';
 import { ExternalAi } from './services/external-ai.js';
 import { GeminiNano } from './services/gemini-nano.js';
@@ -63,6 +64,8 @@ const dictation = new Dictation({
     loudness: { tracker: loudness, enabled: () => loudToggle.enabled },
     createRecognition: () => (SpeechRecognition ? new SpeechRecognition() : null),
 });
+
+prepareLocalSpeech(SpeechRecognition, ['pl-PL', 'en-US'], log).then(ready => dictation.useLocal(ready));
 
 const ai = new AiAssistant({
     nano: new GeminiNano({ log }),

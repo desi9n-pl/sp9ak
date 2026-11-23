@@ -336,6 +336,8 @@ okienka się zmieni i korekta wyrenderuje się od nowa (`web/js/core/text-case.j
 
 Silnik rozpoznawania mowy Chrome działa w chmurze i co jakiś czas zgłasza błąd sieci. Aplikacja wznawia go sama, ale słowa wypowiedziane w przerwie przepadają. Na ten czas pasek statusu pokazuje „Silnik nie słucha…”, fala przygasa i dostaje czerwoną ramkę, a do tego rozbrzmiewa krótki sygnał ostrzegawczy. Silnik uznawany jest za słuchający dopiero, gdy usłyszy mowę albo utrzyma się 1,5 s (często wznowiony pada od razu).
 
+**Silnik lokalny (eksperyment).** Chrome potrafi też rozpoznawać mowę na urządzeniu, bez sieci, więc błędy sieci go nie dotyczą. Przy starcie aplikacja sprawdza pakiety językowe PL i EN, w razie potrzeby pobiera je (jednorazowo, kilkadziesiąt sekund) i używa silnika lokalnego dla tych języków, które są gotowe; w przeciwnym razie zostaje chmura. W logach widać wybór: `Silnik lokalny pl-PL: available` oraz `Dyktowanie: start (pl-PL, silnik lokalny)`.
+
 ## Sygnały dźwiękowe
 
 Aplikacja odpowiada krótkimi, cichymi sygnałami generowanymi w przeglądarce (Web Audio API, bez plików dźwiękowych). Domyślnie są włączone. Wyłączysz je w **Motyw i ustawienia** → **Dźwięki**.

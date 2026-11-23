@@ -64,6 +64,24 @@ afterEach(() => vi.useRealTimers());
 
 const lastStatus = () => events.status.at(-1);
 
+describe('local engine', () => {
+    it('recognizes on the device only for the languages that are installed', () => {
+        recognition.processLocally = false;
+        dictation.useLocal(['pl-PL']);
+        expect(recognition.processLocally).toBe(true);
+        dictation.setLanguage('en-US');
+        expect(recognition.processLocally).toBe(false);
+        dictation.setLanguage('pl-PL');
+        dictation.start();
+        expect(recognition.processLocally).toBe(true);
+    });
+
+    it('leaves an engine without the option alone', () => {
+        expect(() => dictation.useLocal(['pl-PL'])).not.toThrow();
+        expect('processLocally' in recognition).toBe(false);
+    });
+});
+
 describe('support', () => {
     it('reports missing browser support and ignores commands', () => {
         const unsupported = new Dictation({ editor, createRecognition: () => null });
@@ -810,7 +828,7 @@ describe('diagnostic log (to trace lost words)', () => {
         vi.advanceTimersByTime(5000);
         recognition.end(); // Chrome ends the session after silence; the restart is immediate here
         expect(lines()).toEqual([
-            'info: Dyktowanie: start (pl-PL)',
+            'info: Dyktowanie: start (pl-PL, chmura)',
             'info: Silnik: słucha',
             'info: Fraza: «dzień dobry»',
             'info: Silnik: koniec sesji po 5.0 s, sam (wznawiam)',

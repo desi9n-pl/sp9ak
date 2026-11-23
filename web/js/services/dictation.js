@@ -60,6 +60,8 @@ export class Dictation extends Emitter {
     // Enter was pressed in the middle of a phrase: the line break waits until the phrase is final
     #pendingBreak = false;
     #log;
+    // languages recognized on the device instead of in Chrome's cloud
+    #localLanguages = new Set();
     #deaf = false;
     #recoverTimer = null;
     // when the engine last reported `start` / `end`, for the logged session length and restart gap
@@ -111,9 +113,21 @@ export class Dictation extends Emitter {
         this.#rememberedCaret = position;
     }
 
+    /** Languages whose recognition runs on the device (no network needed, so no network drops). */
+    useLocal(languages) {
+        this.#localLanguages = new Set(languages);
+        this.#applyEngineMode();
+    }
+
+    #applyEngineMode() {
+        if (!this.#recognition || !('processLocally' in this.#recognition)) return;
+        this.#recognition.processLocally = this.#localLanguages.has(this.language);
+    }
+
     setLanguage(language) {
         this.language = language;
         if (this.#recognition) this.#recognition.lang = language;
+        this.#applyEngineMode();
     }
 
     toggle() {
@@ -133,8 +147,9 @@ export class Dictation extends Emitter {
         this.#settled = false;
         this.#listening = true;
         this.#recognition.lang = this.language;
+        this.#applyEngineMode();
         this.#status('Uruchamiam mikrofon…', true);
-        this.#log.info(`Dyktowanie: start (${this.language})`);
+        this.#log.info(`Dyktowanie: start (${this.language}, ${this.#localLanguages.has(this.language) ? 'silnik lokalny' : 'chmura'})`);
         this.#engineEndedAt = null;
         try {
             this.#recognition.start();
