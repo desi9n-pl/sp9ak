@@ -455,6 +455,37 @@ describe('the engine ending by itself', () => {
     });
 });
 
+describe('a wedged engine', () => {
+    it('is replaced by a fresh one when it never ends after stop()', () => {
+        const wedged = new FakeRecognition();
+        wedged.abort = () => {}; // never reports `end`
+        const fresh = new FakeRecognition();
+        const engines = [wedged, fresh];
+        const d = new Dictation({ editor, createRecognition: () => engines.shift() });
+        d.start();
+        d.stop();
+        vi.advanceTimersByTime(2000);
+        d.start();
+        expect(fresh.starts).toBe(1);
+        expect(d.listening).toBe(true);
+        wedged.onresult?.({ resultIndex: 0, results: [] }); // detached: no crash, no effect
+        expect(wedged.onend).toBeNull();
+    });
+
+    it('is replaced when a restart is refused with InvalidStateError', () => {
+        const wedged = new FakeRecognition();
+        wedged.running = true; // thinks it still runs, so start() throws
+        const fresh = new FakeRecognition();
+        const engines = [wedged, fresh];
+        const d = new Dictation({ editor, createRecognition: () => engines.shift() });
+        wedged.abort = () => {};
+        d.start();
+        vi.advanceTimersByTime(2000);
+        expect(fresh.starts).toBe(1);
+        expect(d.listening).toBe(true);
+    });
+});
+
 describe('stopping and starting again quickly', () => {
     it('waits for the engine to finish, then starts', () => {
         dictation.start();

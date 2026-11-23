@@ -41,6 +41,7 @@ export class Dictation extends Emitter {
     #editor;
     #loudness;
     #recognition;
+    #createRecognition;
     #listening = false;
     #rememberedCaret = 0;
     #networkFailures = 0;
@@ -82,6 +83,7 @@ export class Dictation extends Emitter {
         this.#editor = editor;
         this.#loudness = loudness;
         this.#log = log;
+        this.#createRecognition = createRecognition;
         this.#recognition = createRecognition();
         if (this.#recognition) this.#configure();
         editor.on('interact', () => this.rememberCaret());
@@ -224,12 +226,29 @@ export class Dictation extends Emitter {
         if (!this.#stopping) return;
         this.#stopping = false;
         this.#settled = true; // the abandoned engine's `end` is ignored from now on
+        this.#replaceEngine();
+        this.#finish();
+    }
+
+    /**
+     * The engine never reported `end` and refuses start() (InvalidStateError): it is wedged, and
+     * only a fresh instance works again. The old one is detached so its late events are ignored.
+     */
+    #replaceEngine() {
+        const old = this.#recognition;
+        for (const name of ['onstart', 'onresult', 'onerror', 'onend', 'onnomatch', 'onspeechstart', 'onspeechend',
+            'onaudiostart', 'onaudioend', 'onsoundstart', 'onsoundend']) old[name] = null;
         try {
-            this.#recognition.abort?.();
+            old.abort?.();
         } catch {
             // nothing left to abort
         }
-        this.#finish();
+        this.#log.warn('Silnik: zawieszony, tworzę nowy');
+        const fresh = this.#createRecognition();
+        if (!fresh) return;
+        this.#recognition = fresh;
+        this.#configure();
+        this.#applyEngineMode(true);
     }
 
     #configure() {
@@ -467,8 +486,15 @@ export class Dictation extends Emitter {
         try {
             this.#recognition.start();
         } catch (error) {
-            // already running: the engine restarted by itself
+            // already running: the engine restarted by itself, or it is wedged and needs replacing
             this.#log.info(`Silnik: start() odrzucony (${error?.name ?? error})`);
+            if (error?.name !== 'InvalidStateError' || !this.#listening) return;
+            this.#replaceEngine();
+            try {
+                this.#recognition.start();
+            } catch (retryError) {
+                this.#log.warn(`Silnik: nowy też odrzucił start() (${retryError?.name ?? retryError})`);
+            }
         }
     }
 
