@@ -45,10 +45,10 @@ try {
         await toggleDictation(page);
         await page.evaluate(() => window.__say('zdanie przed awarią'));
         await page.evaluate(() => { window.__netDown = true; window.__fail('network'); });
-        // 1 + 1s + 2s + 4s of delays, then give up
-        await page.waitForFunction(() => !document.getElementById('dictBtn').classList.contains('on'), null, { timeout: 20000 });
+        // 0.25s + 0.5s + 1s + 2s + 4s + 8s of delays, then give up
+        await page.waitForFunction(() => !document.getElementById('dictBtn').classList.contains('on'), null, { timeout: 30000 });
         const starts = await page.evaluate(() => window.__starts);
-        assert.ok(starts >= 3 && starts <= 6, `liczba startów: ${starts} (ponawianie powinno być ograniczone)`);
+        assert.ok(starts >= 3 && starts <= 8, `liczba startów: ${starts} (ponawianie powinno być ograniczone)`);
         assert.match(await page.inputValue('#output'), /zdanie przed awarią/);
         assert.match(await page.inputValue('#corrected'), /Zdanie przed awarią/);
         assert.match(await text(page, '#toast'), /przerwane|internetu/);
@@ -83,7 +83,7 @@ try {
         await toggleDictation(page);
         await page.evaluate(() => window.__say('pierwsza część'));
         await page.evaluate(() => { window.__netDown = true; window.__fail('network'); });
-        await page.waitForTimeout(300);
+        await page.waitForTimeout(100);
         await page.evaluate(() => { window.__netDown = false; });   // connection returns before the next retry
         await page.waitForFunction(() => window.__sr.on && window.__starts >= 2, null, { timeout: 8000 });
         await page.waitForTimeout(100);

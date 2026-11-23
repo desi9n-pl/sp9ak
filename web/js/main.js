@@ -65,7 +65,10 @@ const dictation = new Dictation({
     createRecognition: () => (SpeechRecognition ? new SpeechRecognition() : null),
 });
 
-prepareLocalSpeech(SpeechRecognition, ['pl-PL', 'en-US'], log).then(ready => dictation.useLocal(ready));
+prepareLocalSpeech(SpeechRecognition, ['pl-PL', 'en-US'], log).then(ready => {
+    dictation.useLocal(ready);
+    if (ready.size) toast.show('Silnik lokalny gotowy – następne dyktowanie nie potrzebuje internetu', 3500);
+});
 
 const ai = new AiAssistant({
     nano: new GeminiNano({ log }),

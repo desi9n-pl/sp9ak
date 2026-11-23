@@ -10,6 +10,8 @@ const ERROR_MESSAGES = {
 };
 // After these the recognizer cannot continue, so the dictation ends.
 const FATAL_ERRORS = ['not-allowed', 'audio-capture'];
+// Errors of the on-device engine after which that language goes back to the cloud.
+const LOCAL_FAILURES = ['language-not-supported', 'service-not-allowed'];
 // How long stop() waits for the engine to report `end` before the dictation is finished without it.
 const STOP_TIMEOUT_MS = 2000;
 // How long start() waits for the engine to report `start`; a mic that hangs would otherwise leave the app looking dead.
@@ -120,9 +122,16 @@ export class Dictation extends Emitter {
         this.#applyEngineMode();
     }
 
-    #applyEngineMode() {
+    /** Picks on-device or cloud recognition for the current language; never while the engine runs (Chrome refuses that);
+     * `engineIdle` says the engine has just ended, so it is safe even while dictating. */
+    #applyEngineMode(engineIdle = false) {
         if (!this.#recognition || !('processLocally' in this.#recognition)) return;
-        this.#recognition.processLocally = this.#localLanguages.has(this.language);
+        if (!engineIdle && (this.#listening || this.#stopping)) return;
+        try {
+            this.#recognition.processLocally = this.#localLanguages.has(this.language);
+        } catch (error) {
+            this.#log.warn(`Silnik lokalny: nie mogę przełączyć trybu (${error?.message ?? error})`);
+        }
     }
 
     setLanguage(language) {
@@ -142,13 +151,13 @@ export class Dictation extends Emitter {
             this.#startRequested = true;
             return;
         }
+        this.#applyEngineMode();
         this.span.begin(resolveStartPosition(this.#editor.caret, this.#rememberedCaret, this.#editor.value.length));
         this.#pendingBreak = false;
         this.#began = false;
         this.#settled = false;
         this.#listening = true;
         this.#recognition.lang = this.language;
-        this.#applyEngineMode();
         this.#status('Uruchamiam mikrofon…', true);
         this.#log.info(`Dyktowanie: start (${this.language}, ${this.#localLanguages.has(this.language) ? 'silnik lokalny' : 'chmura'})`);
         this.#engineEndedAt = null;
@@ -390,6 +399,9 @@ export class Dictation extends Emitter {
             this.#log.info('Silnik: cisza (no-speech)');
             return;
         }
+        if (LOCAL_FAILURES.includes(error) && this.#localLanguages.delete(this.language)) {
+            this.#log.warn(`Silnik lokalny ${this.language} zawiódł (${error}), wracam do chmury`);
+        }
         this.#log.err(`Silnik: błąd ${error} (przeglądarka ${navigator.onLine === false ? 'offline' : 'online'}, ${this.#localLanguages.has(this.language) ? 'lokalny' : 'chmura'}${error === 'network' ? `, ${this.#networkFailures + 1}. z rzędu` : ''})`);
         // fatal errors end the dictation with their own error cue; the others leave the user talking into a dead engine
         if (this.#listening && !FATAL_ERRORS.includes(error)) {
@@ -451,6 +463,7 @@ export class Dictation extends Emitter {
     }
 
     #restart() {
+        this.#applyEngineMode(true);
         try {
             this.#recognition.start();
         } catch (error) {

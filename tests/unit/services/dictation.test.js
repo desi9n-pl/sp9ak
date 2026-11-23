@@ -79,6 +79,29 @@ describe('local engine', () => {
         expect(recognition.processLocally).toBe(true);
     });
 
+    it('does not touch the mode while the engine runs, and survives a refusal', () => {
+        dictation.start();
+        recognition.processLocally = false;
+        dictation.useLocal(['pl-PL']);
+        expect(recognition.processLocally).toBe(false);
+        dictation.stop();
+        recognition.end();
+        Object.defineProperty(recognition, 'processLocally', { set() { throw new Error('busy'); }, get: () => false, configurable: true });
+        expect(() => dictation.useLocal(['pl-PL'])).not.toThrow();
+    });
+
+    it('goes back to the cloud for a language the device engine rejects', () => {
+        recognition.processLocally = false;
+        dictation.useLocal(['pl-PL']);
+        dictation.start();
+        expect(recognition.processLocally).toBe(true);
+        recognition.fail('language-not-supported');
+        recognition.end();
+        vi.advanceTimersByTime(10);
+        expect(recognition.processLocally).toBe(false);
+        expect(recognition.starts).toBe(2);
+    });
+
     it('leaves an engine without the option alone', () => {
         expect(() => dictation.useLocal(['pl-PL'])).not.toThrow();
         expect('processLocally' in recognition).toBe(false);
