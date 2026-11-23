@@ -132,6 +132,7 @@ dictation.on('status', ({ text, active }) => status.set(text, active));
 dictation.on('toast', ({ text, ms }) => toast.show(text, ms));
 dictation.on('started', () => waveform.start());
 dictation.on('began', () => sound.play('start'));
+dictation.on('deaf', ({ deaf }) => waveform.canvas.classList.toggle('deaf', deaf));
 dictation.on('interrupted', () => sound.play('warning'));
 dictation.on('ended', ({ failed }) => sound.play(failed ? 'error' : 'stop'));
 dictation.on('stopped', () => {

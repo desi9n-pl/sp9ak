@@ -332,6 +332,10 @@ Wielkość liter uwzględnia wybrany język (PL / EN). Style identyfikatorów us
 zapisane już jako camelCase. Zmiana dotyczy dolnego okienka (kopiowanie bierze stąd tekst) i znika, gdy treść górnego
 okienka się zmieni i korekta wyrenderuje się od nowa (`web/js/core/text-case.js`, `web/js/ui/case-bar.js`).
 
+## Gdy silnik mowy nie słucha
+
+Silnik rozpoznawania mowy Chrome działa w chmurze i co jakiś czas zgłasza błąd sieci. Aplikacja wznawia go sama, ale słowa wypowiedziane w przerwie przepadają. Na ten czas pasek statusu pokazuje „Silnik nie słucha…”, fala przygasa i dostaje czerwoną ramkę, a do tego rozbrzmiewa krótki sygnał ostrzegawczy. Silnik uznawany jest za słuchający dopiero, gdy usłyszy mowę albo utrzyma się 1,5 s (często wznowiony pada od razu).
+
 ## Sygnały dźwiękowe
 
 Aplikacja odpowiada krótkimi, cichymi sygnałami generowanymi w przeglądarce (Web Audio API, bez plików dźwiękowych). Domyślnie są włączone. Wyłączysz je w **Motyw i ustawienia** → **Dźwięki**.

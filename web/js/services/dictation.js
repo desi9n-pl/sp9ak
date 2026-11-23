@@ -6,7 +6,7 @@ import { DEFAULT_LANGUAGE } from '../config.js';
 const ERROR_MESSAGES = {
     'not-allowed': 'Brak dostępu do mikrofonu',
     'audio-capture': 'Nie znaleziono mikrofonu',
-    'network': 'Błąd połączenia sieciowego',
+    'network': 'Silnik nie słucha – błąd połączenia',
 };
 // After these the recognizer cannot continue, so the dictation ends.
 const FATAL_ERRORS = ['not-allowed', 'audio-capture'];
@@ -14,6 +14,8 @@ const FATAL_ERRORS = ['not-allowed', 'audio-capture'];
 const STOP_TIMEOUT_MS = 2000;
 // How long start() waits for the engine to report `start`; a mic that hangs would otherwise leave the app looking dead.
 const START_TIMEOUT_MS = 3000;
+// A restarted engine counts as listening again only after it has stayed up this long (it often fails again at once).
+const RECOVER_MS = 1500;
 // Logger stand-in when none is given.
 const SILENT_LOG = { info() {}, warn() {}, err() {} };
 
@@ -26,6 +28,7 @@ const SILENT_LOG = { info() {}, warn() {}, err() {} };
  *  - `stopped`                     dictation ended (also on fatal errors)
  *  - `began`                       once per dictation, when the recognizer first listens
  *  - `ended`    { failed }         once per dictation, when it is over; `failed` if it broke off
+ *  - `deaf`     { deaf }           the engine is not (or again) really listening; words said meanwhile are lost
  *  - `interrupted` { error }       the engine broke off mid-dictation (network, ...); speech may be lost until it listens again
  *  - `toast`    { text, ms }       something worth telling the user
  *  - `finished` { text }           final dictated text, once per dictation
@@ -57,6 +60,8 @@ export class Dictation extends Emitter {
     // Enter was pressed in the middle of a phrase: the line break waits until the phrase is final
     #pendingBreak = false;
     #log;
+    #deaf = false;
+    #recoverTimer = null;
     // when the engine last reported `start` / `end`, for the logged session length and restart gap
     #engineStartedAt = null;
     #engineEndedAt = null;
@@ -210,7 +215,10 @@ export class Dictation extends Emitter {
         rec.onstart = () => {
             clearTimeout(this.#startTimer);
             this.#logEngineStart();
-            this.#status('Słucham…', true);
+            if (this.#deaf) {
+                this.#status('Wznawiam nasłuch…', true);
+                this.#recoverTimer = setTimeout(() => this.#setDeaf(false), RECOVER_MS);
+            } else this.#status('Słucham…', true);
             this.emit('started');
             if (!this.#began) {
                 this.#began = true;
@@ -221,7 +229,10 @@ export class Dictation extends Emitter {
         rec.onerror = event => this.#onError(event);
         rec.onend = () => this.#onEnd();
         rec.onnomatch = () => this.#log.warn('Silnik: usłyszał mowę, ale niczego nie rozpoznał (nomatch)');
-        rec.onspeechstart = () => this.#log.info('Silnik: wykrył mowę');
+        rec.onspeechstart = () => {
+            this.#log.info('Silnik: wykrył mowę');
+            this.#setDeaf(false);
+        };
         rec.onspeechend = () => this.#log.info('Silnik: koniec mowy');
     }
 
@@ -243,6 +254,16 @@ export class Dictation extends Emitter {
         this.#log.info(`Silnik: koniec sesji${lasted}, ${cause}`);
         this.#engineStartedAt = null;
         this.#engineEndedAt = this.#listening ? now : null;
+    }
+
+    /** Marks the engine as not listening (or listening again) and tells the user plainly. */
+    #setDeaf(deaf) {
+        clearTimeout(this.#recoverTimer);
+        this.#recoverTimer = null;
+        if (deaf === this.#deaf) return;
+        this.#deaf = deaf;
+        if (this.#listening) this.#status(deaf ? 'Silnik nie słucha – chwila przerwy, nie mów jeszcze' : 'Słucham…', true);
+        this.emit('deaf', { deaf });
     }
 
     #status(text, active = false) {
@@ -309,6 +330,7 @@ export class Dictation extends Emitter {
 
     #onResult(event) {
         this.#networkFailures = 0;
+        this.#setDeaf(false);
         let finals = '';
         let interim = '';
         for (let i = event.resultIndex; i < event.results.length; i++) {
@@ -336,9 +358,12 @@ export class Dictation extends Emitter {
             return;
         }
         this.#log.err(`Silnik: błąd ${error}`);
+        // fatal errors end the dictation with their own error cue; the others leave the user talking into a dead engine
+        if (this.#listening && !FATAL_ERRORS.includes(error)) {
+            this.emit('interrupted', { error });
+            this.#setDeaf(true);
+        }
         this.#status(ERROR_MESSAGES[error] ?? `Błąd: ${error}`);
-        // fatal errors end the dictation with its own error cue; the others leave the user talking into a dead engine
-        if (this.#listening && !FATAL_ERRORS.includes(error)) this.emit('interrupted', { error });
         if (error === 'network') {
             this.#networkError = true;
             this.#networkFailures++;
@@ -384,7 +409,7 @@ export class Dictation extends Emitter {
             this.#finish();
             return;
         }
-        this.#status('Brak połączenia – ponawiam…', true);
+        this.#status('Silnik nie słucha – brak połączenia, ponawiam…', true);
         this.#log.warn(`Ponawiam po błędzie sieci za ${delay} ms`);
         this.#retryTimer = setTimeout(() => {
             this.#retryTimer = null;
@@ -402,6 +427,7 @@ export class Dictation extends Emitter {
     }
 
     #finish() {
+        this.#setDeaf(false);
         this.#settled = true;
         this.#log.info('Dyktowanie: koniec');
         clearTimeout(this.#startTimer);

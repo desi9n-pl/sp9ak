@@ -58,7 +58,7 @@ beforeEach(() => {
     recognition = new FakeRecognition();
     dictation = new Dictation({ editor, createRecognition: () => recognition });
     events = {};
-    ['status', 'started', 'stopped', 'toast', 'finished', 'began', 'ended', 'interrupted'].forEach(record);
+    ['status', 'started', 'stopped', 'toast', 'finished', 'began', 'ended', 'interrupted', 'deaf'].forEach(record);
 });
 afterEach(() => vi.useRealTimers());
 
@@ -488,11 +488,41 @@ describe('network trouble', () => {
         expect(events.interrupted).toEqual([]);
     });
 
+    it('says the engine is deaf until the restarted one has stayed up', () => {
+        dictation.start();
+        recognition.fail('network');
+        expect(events.deaf).toEqual([{ deaf: true }]);
+        expect(lastStatus().text).toContain('nie słucha');
+        recognition.end();
+        vi.advanceTimersByTime(250);
+        // listening again, but not yet trusted: it often fails at once
+        expect(lastStatus().text).toBe('Wznawiam nasłuch…');
+        expect(events.deaf).toHaveLength(1);
+        vi.advanceTimersByTime(1500);
+        expect(events.deaf.at(-1)).toEqual({ deaf: false });
+        expect(lastStatus().text).toBe('Słucham…');
+    });
+
+    it('trusts the engine again as soon as it hears speech', () => {
+        dictation.start();
+        failNetwork();
+        vi.advanceTimersByTime(250);
+        recognition.say('słyszę');
+        expect(events.deaf.at(-1)).toEqual({ deaf: false });
+    });
+
+    it('is not deaf after a failed restart that never listened', () => {
+        dictation.start();
+        failNetwork();
+        dictation.stop();
+        expect(events.deaf.at(-1)).toEqual({ deaf: false });
+    });
+
     it('retries after a growing delay and tells the user', () => {
         dictation.start();
         failNetwork();
         expect(events.toast[0].text).toContain('internetu');
-        expect(lastStatus()).toEqual({ text: 'Brak połączenia – ponawiam…', active: true });
+        expect(lastStatus()).toEqual({ text: 'Silnik nie słucha – brak połączenia, ponawiam…', active: true });
         expect(recognition.starts).toBe(1);
         vi.advanceTimersByTime(250);
         expect(recognition.starts).toBe(2);

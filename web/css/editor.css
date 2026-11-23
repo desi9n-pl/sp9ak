@@ -194,3 +194,4 @@ textarea.has-thick-caret { caret-color: transparent; }
     transition: background 0.25s;
 }
 #waveform.show { display: block; }
+#waveform.deaf { opacity: 0.3; outline: 2px solid var(--danger); outline-offset: -2px; }   /* the engine is not listening */
