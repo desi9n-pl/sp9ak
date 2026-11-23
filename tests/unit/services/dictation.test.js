@@ -58,7 +58,7 @@ beforeEach(() => {
     recognition = new FakeRecognition();
     dictation = new Dictation({ editor, createRecognition: () => recognition });
     events = {};
-    ['status', 'started', 'stopped', 'toast', 'finished', 'began', 'ended'].forEach(record);
+    ['status', 'started', 'stopped', 'toast', 'finished', 'began', 'ended', 'interrupted'].forEach(record);
 });
 afterEach(() => vi.useRealTimers());
 
@@ -475,16 +475,29 @@ describe('network trouble', () => {
         recognition.end();
     }
 
+    it('signals the interruption so a dead engine is not mistaken for silence', () => {
+        dictation.start();
+        recognition.fail('network');
+        expect(events.interrupted).toEqual([{ error: 'network' }]);
+    });
+
+    it('does not signal plain silence or a fatal error as an interruption', () => {
+        dictation.start();
+        recognition.fail('no-speech');
+        recognition.fail('not-allowed');
+        expect(events.interrupted).toEqual([]);
+    });
+
     it('retries after a growing delay and tells the user', () => {
         dictation.start();
         failNetwork();
         expect(events.toast[0].text).toContain('internetu');
         expect(lastStatus()).toEqual({ text: 'Brak połączenia – ponawiam…', active: true });
         expect(recognition.starts).toBe(1);
-        vi.advanceTimersByTime(1000);
+        vi.advanceTimersByTime(250);
         expect(recognition.starts).toBe(2);
         failNetwork();
-        vi.advanceTimersByTime(1999);
+        vi.advanceTimersByTime(499);
         expect(recognition.starts).toBe(2);
         vi.advanceTimersByTime(1);
         expect(recognition.starts).toBe(3);
@@ -493,7 +506,7 @@ describe('network trouble', () => {
     it('gives up after repeated failures and keeps the text', () => {
         dictation.start();
         recognition.say('zachowane');
-        for (let i = 0; i < 5; i++) {
+        for (let i = 0; i < 7; i++) {
             failNetwork();
             vi.advanceTimersByTime(10_000);
         }
@@ -560,7 +573,7 @@ describe('began and ended (one pair per dictation, for the sound cues)', () => {
 
     it('end as failed when the network keeps failing', () => {
         dictation.start();
-        for (let i = 0; i < 5; i++) {
+        for (let i = 0; i < 7; i++) {
             recognition.fail('network');
             recognition.end();
             vi.advanceTimersByTime(10_000);

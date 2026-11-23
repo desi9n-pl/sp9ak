@@ -26,6 +26,7 @@ const SILENT_LOG = { info() {}, warn() {}, err() {} };
  *  - `stopped`                     dictation ended (also on fatal errors)
  *  - `began`                       once per dictation, when the recognizer first listens
  *  - `ended`    { failed }         once per dictation, when it is over; `failed` if it broke off
+ *  - `interrupted` { error }       the engine broke off mid-dictation (network, ...); speech may be lost until it listens again
  *  - `toast`    { text, ms }       something worth telling the user
  *  - `finished` { text }           final dictated text, once per dictation
  */
@@ -336,6 +337,8 @@ export class Dictation extends Emitter {
         }
         this.#log.err(`Silnik: błąd ${error}`);
         this.#status(ERROR_MESSAGES[error] ?? `Błąd: ${error}`);
+        // fatal errors end the dictation with its own error cue; the others leave the user talking into a dead engine
+        if (this.#listening && !FATAL_ERRORS.includes(error)) this.emit('interrupted', { error });
         if (error === 'network') {
             this.#networkError = true;
             this.#networkFailures++;

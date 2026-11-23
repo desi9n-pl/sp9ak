@@ -35,22 +35,22 @@ describe('isEditKey', () => {
 
 describe('nextRetryDelay', () => {
     it('doubles each time', () => {
-        expect([0, 1, 2, 3].map(n => nextRetryDelay(n))).toEqual([1000, 2000, 4000, 8000]);
+        expect([0, 1, 2, 3, 4, 5].map(n => nextRetryDelay(n))).toEqual([250, 500, 1000, 2000, 4000, 8000]);
     });
 
     it('gives up at the limit', () => {
-        expect(nextRetryDelay(4)).toBeNull();
+        expect(nextRetryDelay(6)).toBeNull();
         expect(nextRetryDelay(100)).toBeNull();
     });
 
     it('caps the delay', () => {
-        expect(nextRetryDelay(3, { max: 3000, limit: 10 })).toBe(3000);
+        expect(nextRetryDelay(5, { max: 3000, limit: 10 })).toBe(3000);
     });
 
     it('treats invalid input as the first attempt', () => {
-        expect(nextRetryDelay(-1)).toBe(1000);
-        expect(nextRetryDelay(NaN)).toBe(1000);
-        expect(nextRetryDelay(undefined)).toBe(1000);
+        expect(nextRetryDelay(-1)).toBe(250);
+        expect(nextRetryDelay(NaN)).toBe(250);
+        expect(nextRetryDelay(undefined)).toBe(250);
     });
 });
 

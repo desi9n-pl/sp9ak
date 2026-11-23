@@ -343,7 +343,7 @@ Aplikacja odpowiada krótkimi, cichymi sygnałami generowanymi w przeglądarce (
 | Dyktowanie przerwane błędem, błąd AI, nieudany test klucza | dwa niskie tony |
 | Skopiowano, klucz działa, korekta bez uwag, zastosowano korektę, połączenie wróciło | jasny dwudźwięk w górę |
 | Korekta semantyczna znalazła podejrzane słowa | pojedynczy ton |
-| Brak internetu | dwa tony w dół, ciszej |
+| Brak internetu; silnik mowy zgłosił błąd w trakcie dyktowania (np. sieć) i wznawia się | dwa tony w dół, ciszej |
 | Nowa notatka | krótkie arpeggio w górę |
 | Usunięcie sesji, czyszczenie historii lub logów, usunięcie klucza | dwa niskie tony w dół |
 | Włączenie / wyłączenie opcji (✦, Aa, przypięcie, logi, sugestia) | wyższe / niższe tyknięcie |
@@ -395,7 +395,7 @@ Nieznany język używa reguł polskich. Nowy język to nowy plik z regułami i w
 ## Praca bez internetu / przy słabym łączu
 
 - Aplikacja, interpunkcja (regex), historia i lokalny Gemini Nano działają bez internetu.
-- Rozpoznawanie mowy w Chrome korzysta z chmury: przy błędzie sieci dyktowanie jest ponawiane (1 s, 2 s, 4 s), a potem łagodnie przerywane z zachowaniem tekstu.
+- Rozpoznawanie mowy w Chrome korzysta z chmury: przy błędzie sieci dyktowanie jest ponawiane (po 0,25 s, 0,5 s, 1 s i dalej do 8 s), a potem łagodnie przerywane z zachowaniem tekstu.
 - Zewnętrzne AI (Claude/OpenAI): limit czasu żądania, czytelne komunikaty, automatyczny powrót po odzyskaniu sieci i awaryjne przełączenie na Gemini Nano.
 - Historia sesji ma kopię w `localStorage`, gdy serwer jest niedostępny.
 - Jedna notatka to jeden wpis w historii: kolejne zapisy tej samej notatki są jej wersjami. Po prawej stronie wpisu widać licznik wersji (np. `3/5`) i strzałki `‹` `›` do przechodzenia między nimi; kliknięcie wpisu wczytuje wyświetlaną wersję.
