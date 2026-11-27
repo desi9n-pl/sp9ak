@@ -405,7 +405,7 @@ Nieznany język używa reguł polskich. Nowy język to nowy plik z regułami i w
 - Zewnętrzne AI (Claude/OpenAI): limit czasu żądania, czytelne komunikaty, automatyczny powrót po odzyskaniu sieci i awaryjne przełączenie na Gemini Nano.
 - Historia sesji ma kopię w `localStorage`, gdy serwer jest niedostępny.
 - Po uruchomieniu appka pokazuje ekran startowy. W **Motyw i ustawienia** → **Start** można włączyć otwieranie z ostatnią notatką (najnowszy wpis historii, ze wznowieniem jako jej kolejna wersja).
-- Jedna notatka to jeden wpis w historii: kolejne zapisy tej samej notatki są jej wersjami. Po prawej stronie wpisu widać licznik wersji (np. `3/5`) i strzałki `‹` `›` do przechodzenia między nimi; kliknięcie wpisu wczytuje wyświetlaną wersję.
+- Jedna notatka to jeden wpis w historii: kolejne zapisy tej samej notatki są jej wersjami. Po prawej stronie wpisu widać licznik wersji (np. `3/5`) i strzałki `‹` `›` do przechodzenia między nimi; kliknięcie wpisu wczytuje wyświetlaną wersję. Ile starszych wersji notatka zachowuje, ustawisz w **Motyw i ustawienia** → **Wersje** (domyślnie 20, najwyżej 100; 0 wyłącza wersje). Po przekroczeniu limitu znika najstarsza.
 
 ## Licencja
 

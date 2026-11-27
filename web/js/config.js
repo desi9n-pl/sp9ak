@@ -11,6 +11,7 @@ export const STORAGE_KEYS = {
     sounds: 'sp9ak-sounds',
     caretBlink: 'sp9ak-caret-blink',
     startWith: 'sp9ak-start-with',
+    revisionLimit: 'sp9ak-revision-limit',
 };
 
 export const DEFAULT_THEME = 'sepia';

@@ -9,6 +9,7 @@ import { Editor } from '../../../web/js/ui/editor.js';
 import { HistoryView } from '../../../web/js/ui/history-view.js';
 import { SoundToggle } from '../../../web/js/ui/sound-toggle.js';
 import { CaretStyleToggle } from '../../../web/js/ui/caret-style-toggle.js';
+import { RevisionLimit } from '../../../web/js/ui/revision-limit.js';
 import { StartupToggle } from '../../../web/js/ui/startup-toggle.js';
 import { ThemePicker } from '../../../web/js/ui/theme-picker.js';
 import { Emitter } from '../../../web/js/core/emitter.js';
@@ -132,5 +133,49 @@ describe('StartupToggle', () => {
         expect(storage.get('sp9ak-start-with')).toBe('last');
 
         expect(new StartupToggle({ storage }).lastNote).toBe(true);
+    });
+});
+
+describe('RevisionLimit', () => {
+    const type = value => {
+        $('revisionLimit').value = value;
+        $('revisionLimit').dispatchEvent(new Event('change'));
+    };
+
+    it('shows the default of 20 until the user chooses', () => {
+        const field = new RevisionLimit({ storage });
+        expect($('revisionLimit').value).toBe('20');
+        expect(field.limit).toBe(20);
+    });
+
+    it('remembers the chosen number', () => {
+        const field = new RevisionLimit({ storage });
+        type('35');
+        expect(field.limit).toBe(35);
+        expect(storage.get('sp9ak-revision-limit')).toBe('35');
+        new RevisionLimit({ storage });
+        expect($('revisionLimit').value).toBe('35');
+    });
+
+    it('clamps a number above 100 and shows the value really used', () => {
+        const field = new RevisionLimit({ storage });
+        type('500');
+        expect($('revisionLimit').value).toBe('100');
+        expect(field.limit).toBe(100);
+        expect(storage.get('sp9ak-revision-limit')).toBe('100');
+    });
+
+    it('accepts 0 and replaces an empty field with the default', () => {
+        const field = new RevisionLimit({ storage });
+        type('0');
+        expect(field.limit).toBe(0);
+        type('');
+        expect($('revisionLimit').value).toBe('20');
+    });
+
+    it('is labelled for assistive technology', () => {
+        new RevisionLimit({ storage });
+        expect(document.querySelector('label[for="revisionLimit"]')).not.toBeNull();
+        expect($('revisionLimit').max).toBe('100');
     });
 });

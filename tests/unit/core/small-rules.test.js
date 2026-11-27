@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { isEditKey } from '../../../web/js/core/edit-keys.js';
 import { nextRetryDelay } from '../../../web/js/core/retry.js';
-import { MIN_SESSION_LENGTH, shouldSaveSession } from '../../../web/js/core/sessions.js';
+import { DEFAULT_REVISION_LIMIT, MAX_REVISION_LIMIT, MIN_SESSION_LENGTH, clampRevisionLimit, shouldSaveSession } from '../../../web/js/core/sessions.js';
 import { Emitter } from '../../../web/js/core/emitter.js';
 
 describe('isEditKey', () => {
@@ -101,5 +101,20 @@ describe('Emitter', () => {
         off();
         emitter.emit('x');
         expect(seen).toEqual([1]);
+    });
+});
+
+describe('clampRevisionLimit', () => {
+    it('has a ceiling of 100 and a default of 20', () => {
+        expect(MAX_REVISION_LIMIT).toBe(100);
+        expect(DEFAULT_REVISION_LIMIT).toBe(20);
+    });
+
+    it.each([[0, 0], [7, 7], ['15', 15], [100, 100], [101, 100], [99999, 100], [-3, 0], [4.9, 4]])('%j gives %j', (value, expected) => {
+        expect(clampRevisionLimit(value)).toBe(expected);
+    });
+
+    it.each([undefined, null, '', '  ', 'abc', NaN, Infinity])('%j gives the default', value => {
+        expect(clampRevisionLimit(value)).toBe(DEFAULT_REVISION_LIMIT);
     });
 });

@@ -95,6 +95,7 @@
     color: var(--muted);
     cursor: pointer;
 }
+.revision-input { flex: 0 0 auto; width: 6ch; }
 .ext-check input { accent-color: var(--accent); cursor: pointer; }
 
 /* ── History ──────────────────────────────────────────────── */

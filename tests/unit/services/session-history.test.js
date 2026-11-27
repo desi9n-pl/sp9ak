@@ -118,6 +118,41 @@ describe('revisions', () => {
     });
 });
 
+describe('revision limit', () => {
+    const save = (limit, count) => {
+        history = new SessionHistory({ storage, fetchFn, revisionLimit: () => limit });
+        for (let i = 0; i <= count; i++) history.add(`wersja numer ${i}`);
+        return history.items[0].revisions.map(r => r.text);
+    };
+
+    it('drops the oldest versions beyond the limit', () => {
+        expect(save(3, 6)).toEqual(['wersja numer 5', 'wersja numer 4', 'wersja numer 3']);
+    });
+
+    it('keeps no versions at all with a limit of 0', () => {
+        expect(save(0, 4)).toEqual([]);
+    });
+
+    it('never keeps more than 100 however high the setting is', () => {
+        expect(save(5000, 130)).toHaveLength(100);
+    });
+
+    it('falls back to the default of 20 when the setting is unusable', () => {
+        expect(save(undefined, 30)).toHaveLength(20);
+        expect(save('abc', 30)).toHaveLength(20);
+    });
+
+    it('applies a changed limit to the next save', () => {
+        let limit = 5;
+        history = new SessionHistory({ storage, fetchFn, revisionLimit: () => limit });
+        for (let i = 0; i < 6; i++) history.add(`wersja numer ${i}`);
+        expect(history.items[0].revisions).toHaveLength(5);
+        limit = 2;
+        history.add('wersja numer 6');
+        expect(history.items[0].revisions.map(r => r.text)).toEqual(['wersja numer 5', 'wersja numer 4']);
+    });
+});
+
 describe('remove and clear', () => {
     it('removes one session', () => {
         history.add('pierwsza notatka');

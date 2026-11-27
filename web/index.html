@@ -76,6 +76,11 @@
         <label class="ext-check"><input type="checkbox" id="startLastToggle"> Otwieraj z ostatnią notatką (wyłączone: ekran startowy)</label>
     </div>
     <div class="themes-row">
+        <span class="themes-label"><label for="revisionLimit">Wersje:</label></span>
+        <input class="ext-input revision-input" type="number" id="revisionLimit" aria-label="Ile starszych wersji notatki zachować" min="0" max="100" step="1" inputmode="numeric" aria-describedby="revisionLimitHint">
+        <span class="ext-check" id="revisionLimitHint">starszych wersji jednej notatki (0–100, starsze znikają)</span>
+    </div>
+    <div class="themes-row">
         <span class="themes-label">Gemini Nano:</span>
         <div class="ai-status-dot off" id="aiStatusDot"></div>
         <span class="ai-status-text" id="aiStatusText">Sprawdzam…</span>

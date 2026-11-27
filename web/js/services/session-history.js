@@ -1,11 +1,12 @@
 import { Emitter } from '../core/emitter.js';
-import { shouldSaveSession } from '../core/sessions.js';
+import { shouldSaveSession, clampRevisionLimit } from '../core/sessions.js';
 import { STORAGE_KEYS } from '../config.js';
 
 /**
  * Saved dictation sessions. One note is one entry: while it is being worked on, each save
  * becomes a revision of it (`revisions` holds the older versions, newest first) instead of
- * another entry repeating the same text. The server file is the source of truth;
+ * another entry repeating the same text; only the newest `revisionLimit()` of them are kept.
+ * The server file is the source of truth;
  * localStorage is a backup for when the server cannot be reached.
  */
 export class SessionHistory extends Emitter {
@@ -14,9 +15,12 @@ export class SessionHistory extends Emitter {
     #activeId = null;
     #storage;
     #fetch;
+    #revisionLimit;
 
-    constructor({ storage, fetchFn = (...args) => globalThis.fetch(...args) }) {
+    /** `revisionLimit` returns how many older versions one note may keep (read on every save, so it can change at runtime). */
+    constructor({ storage, fetchFn = (...args) => globalThis.fetch(...args), revisionLimit = () => undefined }) {
         super();
+        this.#revisionLimit = revisionLimit;
         this.#storage = storage;
         this.#fetch = fetchFn;
     }
@@ -40,7 +44,8 @@ export class SessionHistory extends Emitter {
         const ts = new Date().toISOString();
         const current = this.items.find(s => s.id === this.#activeId);
         if (current) {
-            current.revisions = [{ ts: current.ts, text: current.text }, ...(current.revisions ?? [])];
+            const older = [{ ts: current.ts, text: current.text }, ...(current.revisions ?? [])];
+            current.revisions = older.slice(0, clampRevisionLimit(this.#revisionLimit()));
             Object.assign(current, { ts, text: trimmed });
             this.items = [current, ...this.items.filter(s => s !== current)];
         } else {
