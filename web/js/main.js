@@ -65,10 +65,13 @@ const dictation = new Dictation({
     createRecognition: () => (SpeechRecognition ? new SpeechRecognition() : null),
 });
 
-prepareLocalSpeech(SpeechRecognition, ['pl-PL', 'en-US'], log).then(ready => {
-    dictation.useLocal(ready);
-    if (ready.size) toast.show('Silnik lokalny gotowy – następne dyktowanie nie potrzebuje internetu', 3500);
-});
+// The on-device engine lags and wedges on stop (phrases arrive late or never), so it only runs when asked for with ?local=1.
+if (new URLSearchParams(location.search).has('local')) {
+    prepareLocalSpeech(SpeechRecognition, ['pl-PL', 'en-US'], log).then(ready => {
+        dictation.useLocal(ready);
+        if (ready.size) toast.show('Silnik lokalny gotowy – następne dyktowanie nie potrzebuje internetu', 3500);
+    });
+}
 
 const ai = new AiAssistant({
     nano: new GeminiNano({ log }),
