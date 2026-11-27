@@ -9,6 +9,7 @@ import { Editor } from '../../../web/js/ui/editor.js';
 import { HistoryView } from '../../../web/js/ui/history-view.js';
 import { SoundToggle } from '../../../web/js/ui/sound-toggle.js';
 import { CaretStyleToggle } from '../../../web/js/ui/caret-style-toggle.js';
+import { StartupToggle } from '../../../web/js/ui/startup-toggle.js';
 import { ThemePicker } from '../../../web/js/ui/theme-picker.js';
 import { Emitter } from '../../../web/js/core/emitter.js';
 
@@ -117,5 +118,19 @@ describe('CaretStyleToggle', () => {
 
         new CaretStyleToggle({ storage });
         expect($('caretSquashToggle').checked).toBe(false);
+    });
+});
+
+describe('StartupToggle', () => {
+    it('starts on the start screen and remembers opening with the last note', () => {
+        const first = new StartupToggle({ storage });
+        expect($('startLastToggle').checked).toBe(false);
+        expect(first.lastNote).toBe(false);
+
+        $('startLastToggle').click();
+        expect(first.lastNote).toBe(true);
+        expect(storage.get('sp9ak-start-with')).toBe('last');
+
+        expect(new StartupToggle({ storage }).lastNote).toBe(true);
     });
 });

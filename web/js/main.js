@@ -32,6 +32,7 @@ import { PunctuationToggle } from './ui/punctuation-toggle.js';
 import { SemanticView } from './ui/semantic-view.js';
 import { SoundToggle } from './ui/sound-toggle.js';
 import { CaretStyleToggle } from './ui/caret-style-toggle.js';
+import { StartupToggle } from './ui/startup-toggle.js';
 import { installShortcuts } from './ui/shortcuts.js';
 import { StatusBar } from './ui/status-bar.js';
 import { ThemePicker } from './ui/theme-picker.js';
@@ -46,6 +47,7 @@ const storage = new Storage();
 const sound = new SoundPlayer();
 new SoundToggle({ storage, sound });
 new CaretStyleToggle({ storage });
+const startup = new StartupToggle({ storage });
 const log = new Logger();
 const toast = new Toast();
 const status = new StatusBar();
@@ -101,16 +103,20 @@ const emptyState = new EmptyState({ editor, dictation });
 const copyButton = new CopyButton({ editor, corrected, sound });
 new PinButton({ toast, sound }).load();
 
+function openNote(text, id) {
+    history.continueNote(id);
+    // Saved sessions are trimmed; dictated text ends with a space, so the next phrase must not stick to the last word.
+    const loaded = `${text} `;
+    editor.setText(loaded);
+    editor.setCaret(loaded.length);
+    dictation.moveTo(loaded.length);
+}
+
 new HistoryView({
     history,
     sound,
     onSelect(text, id) {
-        history.continueNote(id);
-        // Saved sessions are trimmed; dictated text ends with a space, so the next phrase must not stick to the last word.
-        const loaded = `${text} `;
-        editor.setText(loaded);
-        editor.setCaret(loaded.length);
-        dictation.moveTo(loaded.length);
+        openNote(text, id);
         panels.close('history');
         sound.play('select');
         editor.focus();
@@ -189,5 +195,9 @@ new HotkeyPoller({
 }).start();
 
 ai.init();
-history.load();
+history.load().then(() => {
+    const [last] = history.items;
+    // the user may have started typing or dictating while the history was loading
+    if (startup.lastNote && last && !editor.value && !dictation.listening) openNote(last.text, last.id);
+});
 editor.focus();

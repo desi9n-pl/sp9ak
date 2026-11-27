@@ -10,6 +10,7 @@ export const STORAGE_KEYS = {
     sessions: 'sp9ak-sessions',
     sounds: 'sp9ak-sounds',
     caretBlink: 'sp9ak-caret-blink',
+    startWith: 'sp9ak-start-with',
 };
 
 export const DEFAULT_THEME = 'sepia';
