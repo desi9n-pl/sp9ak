@@ -79,6 +79,36 @@ class SecondLaunchTest(unittest.TestCase):
                 time.sleep(0.1)
             self.fail('server survived the launcher')
 
+    def test_warning_names_only_the_missing_tool(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp = Path(tmp)
+            bin_dir = tmp / 'bin'
+            bin_dir.mkdir()
+            # PATH bez wmctrl/xdotool: linki do wszystkich innych programów, wmctrl jako atrapa
+            for directory in os.environ['PATH'].split(os.pathsep):
+                if not os.path.isdir(directory):
+                    continue
+                for entry in os.scandir(directory):
+                    target = bin_dir / entry.name
+                    if entry.name in ('wmctrl', 'xdotool', 'google-chrome-beta') or target.exists():
+                        continue
+                    if entry.is_file() and os.access(entry.path, os.X_OK):
+                        target.symlink_to(entry.path)
+            for name, body in (('wmctrl', 'exit 0'), ('google-chrome-beta', 'exit 0')):
+                (bin_dir / name).write_text(f'#!/bin/sh\n{body}\n')
+                (bin_dir / name).chmod(0o755)
+            env = {
+                **os.environ,
+                'PATH': str(bin_dir),
+                'SP9AK_PORT': str(free_port()),
+                'SP9AK_PIDFILE': str(tmp / 'pid'),
+                'SP9AK_DATA': str(tmp / 'data'),
+            }
+            result = subprocess.run([str(ROOT / 'sp9ak.sh')], env=env, timeout=15,
+                                    capture_output=True, text=True)
+            self.assertIn('brak xdotool', result.stderr)
+            self.assertNotIn('wmctrl', result.stderr)
+
 
 if __name__ == '__main__':
     unittest.main()

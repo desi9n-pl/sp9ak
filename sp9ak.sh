@@ -54,11 +54,16 @@ main() {
     WIN_POS="$( (cd "$DIR" && python3 -m desktop.x11 --position $WIN_W $WIN_H) 2>/dev/null || echo 50,50)"
 
     # Ikona w trayu + ustawienie okna w prawym dolnym rogu (X11)
-    if command -v wmctrl &>/dev/null && command -v xdotool &>/dev/null; then
+    # Komunikat wymienia tylko brakujące programy, żeby było wiadomo, co doinstalować
+    MISSING=()
+    for tool in wmctrl xdotool; do
+        command -v "$tool" &>/dev/null || MISSING+=("$tool")
+    done
+    if (( ${#MISSING[@]} == 0 )); then
         (cd "$DIR" && SP9AK_PORT="$PORT" exec python3 -m desktop.tray) >/dev/null 2>&1 &
         TRAY_PID=$!
     else
-        echo "Uwaga: brak wmctrl/xdotool – bez ikony w trayu." >&2
+        echo "Uwaga: brak ${MISSING[*]} – bez ikony w trayu i globalnego skrótu (sudo apt install ${MISSING[*]})." >&2
         TRAY_PID=""
     fi
 
