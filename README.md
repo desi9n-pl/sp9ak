@@ -10,6 +10,12 @@ Lokalna aplikacja webowa do dyktowania głosowego po polsku. Używa Web Speech A
 - Python 3.6+
 - Google Chrome Beta 149+
 - Mikrofon
+- Opcjonalnie (X11): `wmctrl`, `xdotool`, `python3-xlib`, `python3-gi`, `gir1.2-gtk-3.0` – ikona w trayu, globalny skrót i ustawienie okna:
+  ```bash
+  sudo apt install wmctrl xdotool python3-xlib python3-gi gir1.2-gtk-3.0
+  ```
+  Bez nich aplikacja działa, a `./sp9ak.sh` przy starcie wypisuje, którego programu brakuje,
+  np. `Uwaga: brak xdotool – bez ikony w trayu i globalnego skrótu (sudo apt install xdotool).`
 
 ---
 
