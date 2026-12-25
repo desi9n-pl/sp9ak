@@ -2,7 +2,6 @@ import { MIN_AUTOSAVE_LENGTH } from './core/sessions.js';
 import { AiAssistant } from './services/ai-assistant.js';
 import { LoudnessTracker } from './core/loudness.js';
 import { LoudToggle } from './ui/loud-toggle.js';
-import { prepareLocalSpeech } from './services/local-speech.js';
 import { Dictation } from './services/dictation.js';
 import { ExternalAi } from './services/external-ai.js';
 import { GeminiNano } from './services/gemini-nano.js';
@@ -25,6 +24,7 @@ import { HistoryView } from './ui/history-view.js';
 import { InstallModal } from './ui/install-modal.js';
 import { LanguageToggle } from './ui/language-toggle.js';
 import { LogsView } from './ui/logs-view.js';
+import { OfflineToggle } from './ui/offline-toggle.js';
 import { PanelManager } from './ui/panels.js';
 import { PinButton } from './ui/pin-button.js';
 import { installPointerFocus } from './ui/pointer-focus.js';
@@ -69,14 +69,6 @@ const dictation = new Dictation({
     createRecognition: () => (SpeechRecognition ? new SpeechRecognition() : null),
 });
 
-// The on-device engine lags and wedges on stop (phrases arrive late or never), so it only runs when asked for with ?local=1.
-if (new URLSearchParams(location.search).has('local')) {
-    prepareLocalSpeech(SpeechRecognition, ['pl-PL', 'en-US'], log).then(ready => {
-        dictation.useLocal(ready);
-        if (ready.size) toast.show('Silnik lokalny gotowy – następne dyktowanie nie potrzebuje internetu', 3500);
-    });
-}
-
 const ai = new AiAssistant({
     nano: new GeminiNano({ log }),
     external: new ExternalAi({ storage, log }),
@@ -101,6 +93,8 @@ new LanguageToggle({ dictation, sound });
 new CaseBar({ field: corrected.field, getLanguage: () => dictation.language, sound });
 new DictationButton({ dictation, status });
 const punctuation = new PunctuationToggle({ storage, ai, sound });
+// before ai.init(): offline, the external provider must not be asked for anything
+const network = new OfflineToggle({ storage, dictation, ai, Recognition: SpeechRecognition, toast, log, sound });
 const emptyState = new EmptyState({ editor, dictation });
 const copyButton = new CopyButton({ editor, corrected, sound });
 new PinButton({ toast, sound }).load();
@@ -190,7 +184,7 @@ installShortcuts({
     },
 });
 
-watchConnectivity({ toast, ai, sound });
+watchConnectivity({ toast, ai, sound, isOfflineMode: () => network.offline });
 
 new HotkeyPoller({
     onSignal: action => (action === 'stop' ? dictation.stop() : dictation.start()),

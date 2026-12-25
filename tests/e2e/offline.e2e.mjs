@@ -25,8 +25,38 @@ async function saveExtKey(page) {
     await page.click('#settingsBtn');
 }
 
+/* A browser that can recognize Polish on the device. */
+const LOCAL_SR = () => {
+    const proto = window.SpeechRecognition.prototype;
+    Object.defineProperty(proto, 'processLocally', { configurable: true,
+        get() { return this.local ?? false; }, set(value) { this.local = value; } });
+    window.SpeechRecognition.available = async ({ langs }) => (langs[0] === 'pl-PL' ? 'available' : 'unavailable');
+};
+
 await start();
 try {
+    await check('offline mode: recognition stays on the device, the choice survives a reload, no external AI', async () => {
+        const calls = [];
+        const { page, errors, ctx } = await dictPage({ initScripts: [LOCAL_SR] });
+        page.on('request', request => { if (request.url().includes('/api/ai')) calls.push(request.url()); });
+        await page.click('#offlineToggle');
+        await page.reload();
+        assert.equal(await page.textContent('#offlineToggle'), 'Offline');
+        await page.click('#typeBtn');
+        await toggleDictation(page);
+        assert.equal(await page.evaluate(() => window.__sr.processLocally), true);
+        await toggleDictation(page);
+        await page.click('#langToggle');
+        await toggleDictation(page);
+        assert.match(await page.textContent('#msg'), /Offline: brak rozpoznawania/);
+        await page.click('#offlineToggle');
+        await toggleDictation(page);
+        assert.equal(await page.evaluate(() => window.__sr.processLocally), false);
+        assert.deepEqual(calls, []);
+        assert.deepEqual(errors, []);
+        await ctx.close();
+    });
+
     await check('offline: dictation, rule-based punctuation and sessions work locally', async () => {
         const { page, ctx } = await dictPage();
         await ctx.setOffline(true);

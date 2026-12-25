@@ -24,18 +24,18 @@ describe('SpeechSpan.apply', () => {
         expect(span.apply('przed mowa po', 'nowe', '').value).toBe('przed nowe po');
     });
 
-    it('shows interim words but puts the caret after the final part only', () => {
+    it('shows interim words and puts the caret behind them', () => {
         const result = spanAt(0).apply('', 'pewne ', 'słowo');
-        expect(result).toEqual({ value: 'pewne słowo', caret: 6 });
+        expect(result).toEqual({ value: 'pewne słowo', caret: 11 });
     });
 
     it('collapses repeated spaces', () => {
         expect(spanAt(0).apply('', 'a  b', '').value).toBe('a b');
     });
 
-    it('measures the caret by the collapsed final text, so it stays before the unfinished phrase', () => {
+    it('measures the caret by the collapsed text', () => {
         const span = spanAt(0);
-        expect(span.apply('', 'raz  dwa  trzy ', ' cztery')).toEqual({ value: 'raz dwa trzy cztery', caret: 13 });
+        expect(span.apply('', 'raz  dwa  trzy ', ' cztery')).toEqual({ value: 'raz dwa trzy cztery', caret: 19 });
         expect(span.final).toBe('raz dwa trzy ');
     });
 

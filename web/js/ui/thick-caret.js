@@ -9,9 +9,8 @@
  * Very long texts still cost about as much as the field's own layout, so above MAX_LENGTH the native caret
  * comes back; it also comes back for good if a measurement ever fails, so the field never loses its caret.
  *
- * `drawAt` may name another place to draw the bar: during dictation the field's caret stays before the words
- * still being recognized (see SpeechSpan.apply), yet the user expects it at the end of what is on screen;
- * the field is then scrolled to keep that place visible.
+ * `drawAt` may name a place to draw the bar and keep in view: during dictation the field's caret follows the
+ * words still being recognized, which are set from code, and Chrome does not scroll the field to such a caret.
  */
 export const MAX_LENGTH = 20000;
 /** How far the bar sticks out above and below the line, in px, to stand out from the letters. */
@@ -109,8 +108,7 @@ export class ThickCaret {
     }
 
     /**
-     * The field only scrolls to its own caret, which stays before the words being recognized, so the drawn bar
-     * would run off the bottom while dictating. Scrolls by whole steps of SCROLL_LINES lines instead of one line per word.
+     * The field does not scroll to a caret set from code, so it would run off the bottom while dictating. Scrolls by whole steps of SCROLL_LINES lines instead of one line per word.
      */
     #scrollInto(top, height) {
         const { el } = this;

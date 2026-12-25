@@ -3,6 +3,7 @@ import { PROVIDERS, classifyError, maskApiKey, normalizeConfig, validateConfig }
 import { STORAGE_KEYS } from '../config.js';
 
 export const OFFLINE_ERROR = 'Failed to fetch (offline)';
+const BLOCKED = 'Tryb offline – zewnętrzne AI wyłączone';
 const PING_PROMPT = 'Odpowiedz jednym słowem: OK';
 
 /**
@@ -12,6 +13,8 @@ const PING_PROMPT = 'Odpowiedz jednym słowem: OK';
 export class ExternalAi extends Emitter {
     config;
     active = false;
+    /** Set by the offline mode: no request may leave the computer. */
+    blocked = false;
     #storage;
     #fetch;
     #log;
@@ -53,6 +56,7 @@ export class ExternalAi extends Emitter {
 
     /** Sends a prompt through the proxy. Rejects with a message `classifyError` understands. */
     async call(system, prompt, config = this.config) {
+        if (this.blocked) throw new Error(BLOCKED);
         if (!this.#isOnline()) throw new Error(OFFLINE_ERROR);
         // On a flaky connection a request must not hang forever.
         const controller = new AbortController();
@@ -98,6 +102,10 @@ export class ExternalAi extends Emitter {
     /** Verifies the saved key with a real request and switches the provider on. */
     async activate() {
         if (!this.configured) return false;
+        if (this.blocked) {
+            this.#report('off', BLOCKED);
+            return false;
+        }
         const local = validateConfig(this.config);
         if (!local.ok) {
             this.active = false;
@@ -121,6 +129,10 @@ export class ExternalAi extends Emitter {
 
     /** Checks a key from the form without saving it or changing the active provider. */
     async test(raw) {
+        if (this.blocked) {
+            this.#report('off', BLOCKED);
+            return false;
+        }
         const config = normalizeConfig(raw);
         const local = validateConfig(config);
         if (!local.ok) {
@@ -136,6 +148,14 @@ export class ExternalAi extends Emitter {
             this.#report('off', `Błąd: ${classifyError(err.message).text}`);
             return false;
         }
+    }
+
+    /** Switches the provider off for the offline mode, or allows it again (see `activate()`). */
+    block(blocked) {
+        this.blocked = blocked;
+        if (!blocked) return;
+        this.active = false;
+        if (this.configured) this.#report('off', BLOCKED);
     }
 
     /** Shows the offline notice when a provider is configured. */

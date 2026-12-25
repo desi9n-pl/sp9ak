@@ -26,13 +26,17 @@ export class Editor extends Emitter {
         return this.el.selectionStart;
     }
 
+    get selectionEnd() {
+        return this.el.selectionEnd;
+    }
+
     setText(text) {
         this.el.value = text;
         this.emit('change');
     }
 
-    setCaret(position) {
-        this.el.selectionStart = this.el.selectionEnd = position;
+    setCaret(position, end = position) {
+        this.el.setSelectionRange(position, end);
     }
 
     focus() {

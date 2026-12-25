@@ -165,8 +165,7 @@ internetu ani kluczy API. Testy nigdy nie mogą zapisywać do prawdziwego `sessi
 ## Czego nie commitować
 
 - `sessions.json` (prywatne treści dyktowania), `chrome-profile/`, `dist/`, `coverage/`, `node_modules/`, `.venv/`.
-- Kluczy API, tokenów i innych sekretów. Aplikacja ma działać lokalnie, bez wysyłania danych do chmury
-  poza jawnie włączonym zewnętrznym AI.
+- Kluczy API, tokenów i innych sekretów. Aplikacja działa lokalnie; do sieci idzie tylko to, co opisuje README („Tryby Online i Offline”), a w trybie Offline nic.
 
 ## Zgłaszanie błędów
 

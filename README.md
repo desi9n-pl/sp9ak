@@ -1,6 +1,6 @@
 # sp9ak — aplikacja do dyktowania z korektą AI
 
-Lokalna aplikacja webowa do dyktowania głosowego po polsku. Używa Web Speech API do rozpoznawania mowy oraz **Gemini Nano** (lokalny model AI wbudowany w Chrome Beta) do automatycznej korekty interpunkcji — wszystko działa offline, bez wysyłania danych do chmury.
+Lokalna aplikacja webowa do dyktowania głosowego po polsku i angielsku. Do rozpoznawania mowy używa Web Speech API, a do korekty **Gemini Nano** (lokalny model AI wbudowany w Chrome Beta). Domyślnie mowę rozpoznaje serwer Google; po przełączeniu na tryb **Offline** dźwięk i tekst zostają na komputerze (zob. [Tryby Online i Offline](#tryby-online-i-offline)).
 
 ---
 
@@ -343,7 +343,7 @@ okienka się zmieni i korekta wyrenderuje się od nowa (`web/js/core/text-case.j
 
 Silnik rozpoznawania mowy Chrome działa w chmurze i co jakiś czas zgłasza błąd sieci. Aplikacja wznawia go sama, ale słowa wypowiedziane w przerwie przepadają. Na ten czas pasek statusu pokazuje „Silnik nie słucha…”, fala przygasa i dostaje czerwoną ramkę, a do tego rozbrzmiewa krótki sygnał ostrzegawczy. Silnik uznawany jest za słuchający dopiero, gdy usłyszy mowę albo utrzyma się 1,5 s (często wznowiony pada od razu).
 
-**Silnik lokalny (eksperyment, domyślnie wyłączony).** W praktyce zamula: frazy przychodzą z dużym opóźnieniem lub wcale, a po zatrzymaniu silnik potrafi się zawiesić. Włączasz go adresem z `?local=1`. Chrome potrafi rozpoznawać mowę na urządzeniu, bez sieci, więc błędy sieci go nie dotyczą. Po włączeniu aplikacja sprawdza pakiety językowe PL i EN, w razie potrzeby pobiera je (jednorazowo, kilkadziesiąt sekund) i używa silnika lokalnego dla tych języków, które są gotowe; w przeciwnym razie zostaje chmura. Każda fraza w logach ma też w nawiasie rodzaj silnika, pewność rozpoznania i opóźnienie po końcu mowy, a błędy stan sieci i numer z rzędu; są też zdarzenia audio silnika (`audio start`, `dźwięk`), które pokazują, czy dźwięk szedł do silnika w czasie awarii. W logach widać wybór: `Silnik lokalny pl-PL: available` oraz `Dyktowanie: start (pl-PL, silnik lokalny)`.
+W trybie Offline tych przerw z powodu sieci nie ma (zob. [Tryby Online i Offline](#tryby-online-i-offline)).
 
 ## Sygnały dźwiękowe
 
@@ -388,6 +388,17 @@ i gdy pole traci fokus (`web/js/ui/thick-caret.js`).
 Podczas dyktowania karetka stoi na końcu słów, które Chrome jeszcze rozpoznaje. Przy tekście dłuższym niż
 20 000 znaków aplikacja wraca do zwykłej karetki Chrome, bo pomiar spowalniałby pisanie.
 
+## Pisanie w trakcie dyktowania
+
+Można mówić i jednocześnie pisać na klawiaturze (Enter, `!`, `?`, `,`, `.`, `-` i dowolny inny tekst):
+
+- to, co wpiszesz, gdy fraza jest jeszcze rozpoznawana, zostaje **za** nią, także gdy silnik ją potem poprawi lub wydłuży;
+- znak zamykający (`. , ! ? ; : )`) i Enter po gotowej frazie przylegają do ostatniego słowa, bez spacji przed;
+- `-` po słowie jest oddzielany spacją (`kota - i psa`), a po Enterze zaczyna punkt listy (`- mleko`);
+- Backspace cofa to, co właśnie dopisano;
+- poprawiona ręcznie fraza w toku zostaje taka, jak ją poprawisz;
+- po przeniesieniu kursora strzałkami lub myszą i wpisaniu czegoś dyktowanie idzie dalej od tego miejsca.
+
 ## Interpunkcja według języka
 
 Automatyczna interpunkcja (chip ✦) działa regułami, osobnymi dla każdego języka rozpoznawania (PL / EN):
@@ -405,10 +416,30 @@ Przegląd AI (panel sugestii) szuka dodatkowo pisowni pomylonej na słuch (ó/u,
 
 Nieznany język używa reguł polskich. Nowy język to nowy plik z regułami i wpis w `index.js`.
 
+## Tryby Online i Offline
+
+Przełącznik **Online / Offline** jest na dolnym pasku, obok języka. Wybór jest pamiętany. Domyślnie: Online.
+
+| Co | Online | Offline |
+|---|---|---|
+| Rozpoznawanie mowy | serwer Google (przez Chrome) – **dźwięk wychodzi z komputera** | silnik na komputerze |
+| Zewnętrzne AI (Claude / OpenAI), jeśli skonfigurowane | wysyła tekst do dostawcy | wyłączone |
+| Korekta przez Gemini Nano | na komputerze | na komputerze |
+| Interpunkcja, historia, wielkie litery, fala dźwięku | na komputerze | na komputerze |
+
+Jak działa tryb Offline:
+
+- Silnik mowy dostaje `processLocally = true`. Jeśli przeglądarka tego nie potrafi albo nie ma pakietu dla wybranego języka, **dyktowanie się nie uruchamia** – aplikacja nigdy nie przełącza się po cichu na chmurę.
+- Pakiety językowe (PL, EN) Chrome pobiera jednorazowo z internetu przy pierwszym włączeniu trybu.
+- Silnik lokalny bywa wolniejszy od chmury: frazy przychodzą z opóźnieniem, a po zatrzymaniu potrafi się zawiesić (aplikacja tworzy wtedy nowy). Sprawdź na swoim komputerze; logi (☰ → Pokaż logi) podają rodzaj silnika i opóźnienie każdej frazy.
+- Przełączenie trybu kończy trwające dyktowanie.
+
+W trybie Online Chrome może sam użyć silnika lokalnego, ale nie ma na to gwarancji, więc należy zakładać, że dźwięk idzie do sieci. Przełącznik dotyczy tego, co wysyła aplikacja; nie zmienia ustawień samej przeglądarki.
+
 ## Praca bez internetu / przy słabym łączu
 
 - Aplikacja, interpunkcja (regex), historia i lokalny Gemini Nano działają bez internetu.
-- Rozpoznawanie mowy w Chrome korzysta z chmury: przy błędzie sieci dyktowanie jest ponawiane (po 0,25 s, 0,5 s, 1 s i dalej do 8 s), a potem łagodnie przerywane z zachowaniem tekstu.
+- W trybie Online rozpoznawanie mowy korzysta z chmury: przy błędzie sieci dyktowanie jest ponawiane (po 0,25 s, 0,5 s, 1 s i dalej do 8 s), a potem łagodnie przerywane z zachowaniem tekstu.
 - Zewnętrzne AI (Claude/OpenAI): limit czasu żądania, czytelne komunikaty, automatyczny powrót po odzyskaniu sieci i awaryjne przełączenie na Gemini Nano.
 - Historia sesji ma kopię w `localStorage`, gdy serwer jest niedostępny.
 - Po uruchomieniu appka pokazuje ekran startowy. W **Motyw i ustawienia** → **Start** można włączyć otwieranie z ostatnią notatką (najnowszy wpis historii, ze wznowieniem jako jej kolejna wersja).

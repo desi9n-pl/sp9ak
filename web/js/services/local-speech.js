@@ -1,7 +1,7 @@
 /**
- * On-device speech recognition (Chrome's `processLocally`): needs no network, so the cloud
- * engine's "network" drops cannot happen. The language pack is downloaded once; until it is
- * there (or when the browser cannot do it) dictation keeps using the cloud engine.
+ * On-device speech recognition (Chrome's `processLocally`), used by the offline mode: nothing said
+ * leaves the computer. The language pack is downloaded once; until it is there (or when the browser
+ * cannot do it) offline dictation does not start.
  */
 const SILENT_LOG = { info() {}, warn() {}, err() {} };
 
@@ -9,7 +9,7 @@ const SILENT_LOG = { info() {}, warn() {}, err() {} };
 export async function prepareLocalSpeech(Recognition, langs, log = SILENT_LOG) {
     const ready = new Set();
     if (!Recognition || !('processLocally' in Recognition.prototype) || typeof Recognition.available !== 'function') {
-        log.info('Silnik lokalny: przeglądarka go nie obsługuje, używam chmury');
+        log.info('Silnik lokalny: przeglądarka go nie obsługuje');
         return ready;
     }
     for (const lang of langs) {

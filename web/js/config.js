@@ -12,6 +12,7 @@ export const STORAGE_KEYS = {
     caretBlink: 'sp9ak-caret-blink',
     startWith: 'sp9ak-start-with',
     revisionLimit: 'sp9ak-revision-limit',
+    offline: 'sp9ak-offline',
 };
 
 export const DEFAULT_THEME = 'sepia';

@@ -67,44 +67,66 @@ afterEach(() => {
 
 const lastStatus = () => events.status.at(-1);
 
-describe('local engine', () => {
-    it('recognizes on the device only for the languages that are installed', () => {
-        recognition.processLocally = false;
-        dictation.useLocal(['pl-PL']);
-        expect(recognition.processLocally).toBe(true);
-        dictation.setLanguage('en-US');
-        expect(recognition.processLocally).toBe(false);
-        dictation.setLanguage('pl-PL');
-        dictation.start();
-        expect(recognition.processLocally).toBe(true);
-    });
+describe('offline mode', () => {
+    beforeEach(() => { recognition.processLocally = false; });
 
-    it('does not touch the mode while the engine runs, and survives a refusal', () => {
-        dictation.start();
-        recognition.processLocally = false;
+    it('recognizes in the cloud online, and on the device offline', () => {
         dictation.useLocal(['pl-PL']);
+        dictation.start();
         expect(recognition.processLocally).toBe(false);
         dictation.stop();
         recognition.end();
-        Object.defineProperty(recognition, 'processLocally', { set() { throw new Error('busy'); }, get: () => false, configurable: true });
-        expect(() => dictation.useLocal(['pl-PL'])).not.toThrow();
-    });
-
-    it('goes back to the cloud for a language the device engine rejects', () => {
-        recognition.processLocally = false;
-        dictation.useLocal(['pl-PL']);
+        dictation.setOffline(true);
         dictation.start();
         expect(recognition.processLocally).toBe(true);
-        recognition.fail('language-not-supported');
-        recognition.end();
-        vi.advanceTimersByTime(10);
-        expect(recognition.processLocally).toBe(false);
-        expect(recognition.starts).toBe(2);
     });
 
-    it('leaves an engine without the option alone', () => {
-        expect(() => dictation.useLocal(['pl-PL'])).not.toThrow();
-        expect('processLocally' in recognition).toBe(false);
+    it('does not start, and never uses the cloud, for a language without a device engine', () => {
+        record('unready');
+        dictation.setOffline(true);
+        dictation.useLocal(['pl-PL']);
+        dictation.setLanguage('en-US');
+        dictation.start();
+        expect(recognition.starts).toBe(0);
+        expect(dictation.listening).toBe(false);
+        expect(lastStatus().text).toContain('Offline');
+        expect(events.unready).toHaveLength(1);
+    });
+
+    it('does not start on a browser that cannot recognize on the device', () => {
+        delete recognition.processLocally;
+        dictation.setOffline(true);
+        dictation.useLocal(['pl-PL']);
+        dictation.start();
+        expect(recognition.starts).toBe(0);
+    });
+
+    it('does not start when the engine refuses to stay on the device', () => {
+        Object.defineProperty(recognition, 'processLocally', { set() { throw new Error('busy'); }, get: () => false, configurable: true });
+        dictation.useLocal(['pl-PL']);
+        dictation.setOffline(true);
+        dictation.start();
+        expect(recognition.starts).toBe(0);
+    });
+
+    it('ends the dictation, without falling back, when the device engine rejects the language', () => {
+        dictation.setOffline(true);
+        dictation.useLocal(['pl-PL']);
+        dictation.start();
+        recognition.fail('language-not-supported');
+        recognition.end();
+        vi.advanceTimersByTime(10_000);
+        expect(dictation.listening).toBe(false);
+        expect(recognition.processLocally).toBe(true);
+        expect(recognition.starts).toBe(1);
+    });
+
+    it('stops a running dictation when the mode is switched', () => {
+        dictation.start();
+        dictation.setOffline(true);
+        expect(dictation.listening).toBe(false);
+        recognition.end();
+        expect(recognition.starts).toBe(1);
     });
 });
 
@@ -153,14 +175,14 @@ describe('writing speech into the field', () => {
         expect(dictation.hasInterim).toBe(true);
     });
 
-    it('reports where the words still being recognized end, while the caret stays before them', () => {
+    it('reports where the words still being recognized end, where the caret follows them', () => {
         editor.value = 'Start  koniec';
         editor.caret = 6;
         dictation.start();
         expect(dictation.interimEnd).toBe(null);
         recognition.results(['gotowe', true], ['w toku', false]);
         expect(editor.value).toBe('Start gotowe w toku koniec');
-        expect(editor.caret).toBe(13);
+        expect(editor.caret).toBe(19);
         expect(dictation.interimEnd).toBe(19);
         recognition.say('gotowe w toku');
         expect(dictation.interimEnd).toBe(null);
@@ -181,7 +203,7 @@ describe('writing speech into the field', () => {
         editor.caret = null;
         dictation.start();
         recognition.say('x');
-        expect(editor.value).toBe('ax bc');
+        expect(editor.value).toBe('a x bc');
     });
 
     it('continues from the caret after the user types while dictating', () => {
@@ -196,63 +218,142 @@ describe('writing speech into the field', () => {
         dictation.start();
         recognition.say('raz');
         recognition.say('dwa', false);
-        editor.type('\n', 'raz '.length);
-        expect(editor.value).toBe('raz dwa');
-        recognition.say('dwa');
+        editor.type('\n');
         expect(editor.value).toBe('raz dwa\n');
-    });
-
-    it('does not split "przygotować się porządnie na TC marketingowe" when Enter is pressed mid-phrase', () => {
-        dictation.start();
-        recognition.say('przygotować się porządnie na', false);
-        editor.type('\n', 0);
-        recognition.say('przygotować się porządnie na TC marketingowe');
-        expect(editor.value).toBe('przygotować się porządnie na TC marketingowe\n');
-        recognition.say('następna linia');
-        expect(editor.value).toBe('przygotować się porządnie na TC marketingowe\nnastępna linia ');
+        recognition.say('dwa trzy');
+        expect(editor.value).toBe('raz dwa trzy\n');
+        recognition.say(' następna linia');
+        expect(editor.value).toBe('raz dwa trzy\nnastępna linia ');
     });
 
     it('applies the line break when dictation stops before the phrase became final', () => {
         dictation.start();
         recognition.say('raz');
         recognition.say('dwa', false);
-        editor.type('\n', 'raz '.length);
+        editor.type('\n');
         dictation.stop();
         recognition.end();
         expect(editor.value).toBe('raz dwa\n');
     });
 
-    it('drops the unfinished phrase even when Chrome gave it a leading space', () => {
+    it('applies the typed tail when the engine ends on its own mid-phrase', () => {
         dictation.start();
-        recognition.say('na');
-        recognition.say(' TC marketingowe', false);
-        editor.type('\n', 'na '.length);
-        recognition.say(' TC marketingowe');
-        expect(editor.value.match(/TC marketingowe/g)).toHaveLength(1);
+        recognition.say('ala ma', false);
+        editor.type('!');
+        recognition.end();
+        recognition.say('i psa');
+        expect(editor.value).toBe('ala ma! i psa ');
+    });
+
+    it.each([
+        ['!', 'ala ma kota! i psa '],
+        ['?', 'ala ma kota? i psa '],
+        [',', 'ala ma kota, i psa '],
+        ['.', 'ala ma kota. i psa '],
+        ['-', 'ala ma kota - i psa '],
+        ['\n', 'ala ma kota\ni psa '],
+    ])('puts %j typed during a phrase behind the phrase', (key, result) => {
+        dictation.start();
+        recognition.say('ala ma', false);
+        editor.type(key);
+        recognition.say('ala ma kota', false);
+        recognition.say('ala ma kota');
+        recognition.say(' i psa');
+        expect(editor.value).toBe(result);
+        expect(editor.caret).toBe(result.length);
+    });
+
+    it.each([
+        ['!', 'ala ma kota! i psa '],
+        ['?', 'ala ma kota? i psa '],
+        [',', 'ala ma kota, i psa '],
+        ['-', 'ala ma kota - i psa '],
+        ['\n', 'ala ma kota\ni psa '],
+    ])('puts %j typed after a phrase right behind it', (key, result) => {
+        dictation.start();
+        recognition.say('ala ma kota');
+        editor.type(key);
+        recognition.say(' i psa');
+        expect(editor.value).toBe(result);
+    });
+
+    it('gives the space to a closing mark typed after dictation stopped', () => {
+        dictation.start();
+        recognition.say('koniec');
+        dictation.stop();
+        recognition.end();
+        editor.type('!');
+        expect(editor.value).toBe('koniec!');
+    });
+
+    it('starts a list item after Enter and a dash, both typed during a phrase', () => {
+        dictation.start();
+        recognition.say('zakupy', false);
+        editor.type('\n');
+        editor.type('-');
+        recognition.say('zakupy');
+        recognition.say(' mleko');
+        expect(editor.value).toBe('zakupy\n- mleko ');
+    });
+
+    it('takes back a typed mark with Backspace while the phrase is unfinished', () => {
+        dictation.start();
+        recognition.say('ala ma', false);
+        editor.type('-');
+        editor.value = editor.value.slice(0, -1);
+        editor.caret -= 1;
+        editor.emit('input');
+        editor.type('?');
+        recognition.say('ala ma kota');
+        expect(editor.value).toBe('ala ma kota? ');
+    });
+
+    it('leaves a phrase the user corrected by hand, and writes what comes after it', () => {
+        dictation.start();
+        recognition.say('ala ma kora', false);
+        editor.value = 'ala ma kor';
+        editor.caret = editor.value.length;
+        editor.emit('input');
+        recognition.say('ala ma kora');
+        expect(editor.value).toBe('ala ma kor');
+        recognition.results(['ala ma kora', true], [' i psa', true]);
+        expect(editor.value).toBe('ala ma kor i psa ');
+    });
+
+    it('leaves the caret where the user moved it while the recognizer goes on', () => {
+        editor.value = 'tekst ';
+        editor.caret = 6;
+        dictation.start();
+        recognition.say('ala', false);
+        editor.caret = 2;
+        recognition.say('ala ma', false);
+        expect(editor.caret).toBe(2);
+        expect(dictation.interimEnd).toBe(null);
+        editor.type('x');
+        recognition.say('ala ma');
+        expect(editor.value).toBe('tex ala ma kst ');
     });
 
     it('writes each dictated sentence once across several Enter presses', () => {
         dictation.start();
         recognition.say('pierwsze');
         recognition.say(' drugie zdanie', false);
-        editor.type('\n', editor.value.length - ' drugie zdanie'.length);
+        editor.type('\n');
         recognition.say(' drugie zdanie');
         recognition.say(' trzecie', false);
-        editor.type('\n', editor.caret);
+        editor.type('\n');
         recognition.say(' trzecie');
-        expect(editor.value.match(/drugie zdanie/g)).toHaveLength(1);
-        expect(editor.value.match(/trzecie/g)).toHaveLength(1);
-        expect(editor.value.match(/pierwsze/g)).toHaveLength(1);
+        expect(editor.value).toBe('pierwsze drugie zdanie\ntrzecie\n');
     });
 
-    it('keeps the caret before the unfinished phrase after phrases Chrome gave a leading space', () => {
+    it('keeps the caret behind the unfinished phrase after phrases Chrome gave a leading space', () => {
         dictation.start();
         recognition.say('raz');
         recognition.say(' dwa');
         recognition.say(' trzy');
         recognition.say(' cztery', false);
         expect(editor.value).toBe('raz dwa trzy cztery');
-        expect(editor.caret).toBe('raz dwa trzy '.length);
+        expect(editor.caret).toBe('raz dwa trzy cztery'.length);
     });
 
     it('writes the unfinished phrase once when any key is typed after several phrases', () => {
@@ -272,14 +373,14 @@ describe('writing speech into the field', () => {
         recognition.say('raz');
         editor.type('\n');
         recognition.say('dwa');
-        expect(editor.value).toBe('raz \ndwa ');
+        expect(editor.value).toBe('raz\ndwa ');
     });
 
     it('does not follow typing when not dictating', () => {
         editor.type('tekst');
         dictation.start();
         recognition.say('x');
-        expect(editor.value).toBe('tekstx ');
+        expect(editor.value).toBe('tekst x ');
     });
 
     it('notifies listeners of the text change', () => {
@@ -920,5 +1021,61 @@ describe('diagnostic log (to trace lost words)', () => {
         dictation.stop();
         recognition.end();
         expect(lines().slice(-2)).toEqual(['info: Silnik: koniec sesji po 0.0 s, po zatrzymaniu', 'info: Dyktowanie: koniec']);
+    });
+});
+
+/** Speech and typing interleaved at random: every word and every typed mark must appear once, in order. */
+describe('typing while dictating, in random order', () => {
+    const MARKS = ['!', '?', ',', '.', '-', '\n'];
+
+    function rng(seed) {
+        let s = seed;
+        return () => {
+            s = (s * 1664525 + 1013904223) % 4294967296;
+            return s / 4294967296;
+        };
+    }
+
+    it.each(Array.from({ length: 300 }, (_, i) => i + 1))('seed %i', seed => {
+        const random = rng(seed);
+        const pick = count => Math.floor(random() * count);
+        const results = [];
+        const said = [];
+        const typed = [];
+        let words = 0;
+        dictation.start();
+        const report = index => recognition.onresult({ resultIndex: index, results });
+        for (let phrase = 0; phrase < 6; phrase++) {
+            const lead = phrase ? ' ' : '';
+            const parts = [];
+            const index = results.length;
+            results.push(null);
+            const length = 1 + pick(4);
+            for (let i = 0; i < length; i++) {
+                parts.push(`s${words}`);
+                said.push(`s${words++}`);
+                results[index] = Object.assign([{ transcript: lead + parts.join(' ') }], { isFinal: false });
+                report(index);
+                if (random() < 0.3) {
+                    const mark = MARKS[pick(MARKS.length)];
+                    typed.push(mark);
+                    editor.type(mark);
+                }
+            }
+            results[index] = Object.assign([{ transcript: lead + parts.join(' ') }], { isFinal: true });
+            report(index);
+            if (random() < 0.3) {
+                const mark = MARKS[pick(MARKS.length)];
+                typed.push(mark);
+                editor.type(mark);
+            }
+        }
+        dictation.stop();
+        recognition.end();
+
+        expect(editor.value.match(/s\d+/g)).toEqual(said);
+        expect(editor.value.match(/[!?,.\n-]/g) ?? []).toEqual(typed);
+        // no space in front of a closing mark, no doubled spaces, no word glued to the previous one
+        expect(editor.value).not.toMatch(/ [!?,.\n]| {2}|\n |[!?,.]s/);
     });
 });
