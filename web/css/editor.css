@@ -134,6 +134,9 @@ textarea.has-thick-caret { caret-color: transparent; }
 }
 .ta-inner.is-empty .empty-state { display: flex; }
 
+/* the name, drawn from circles like the desi9n.pl logo */
+.wordmark { height: 46px; flex: none; margin-bottom: 6px; color: var(--text); }
+
 .big-dict {
     gap: 12px;
     padding: 20px 44px;

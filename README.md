@@ -248,6 +248,7 @@ Przyciski filtrów pozwalają wyświetlić tylko błędy lub tylko zaliczone prz
 ├── web/                  # frontend serwowany przez lokalny serwer (bez bundlera, moduły ES)
 │   ├── index.html
 │   ├── css/              # motywy, układ, kontrolki, panele, modal
+│   ├── fonts/            # czcionka Ubuntu (własna licencja, zob. Licencja)
 │   ├── js/
 │   │   ├── main.js       # składa aplikację z poniższych modułów
 │   │   ├── core/         # czysta logika bez DOM: interpunkcja (punctuation/: pl.js, en.js, shared.js), odcinek mowy, parsowanie korekty, definicje sygnałów dźwiękowych…
@@ -418,3 +419,5 @@ Nieznany język używa reguł polskich. Nowy język to nowy plik z regułami i w
 MIT, Copyright (c) 2026 desi9n.pl. Szczegóły w pliku [LICENSE](LICENSE).
 
 Jeśli tworzysz fork lub pochodną wersję projektu, musisz zachować informację o autorstwie **desi9n.pl** (nota o prawach autorskich i treść licencji MIT z pliku [LICENSE](LICENSE)) oraz wskazać oryginalne repozytorium. Zmiany w repozytorium przyjmujemy wyłącznie od zespołu; pull requesty i zgłoszenia od osób z zewnątrz są wyłączone.
+
+Licencja MIT nie obejmuje czcionki Ubuntu w `web/fonts/` (Canonical, [Ubuntu Font Licence 1.0](web/fonts/LICENCE.txt)).
