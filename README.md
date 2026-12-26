@@ -268,6 +268,8 @@ Przyciski filtrów pozwalają wyświetlić tylko błędy lub tylko zaliczone prz
 
 ---
 
+Osobno od aplikacji: `marketing/` (źródła filmu, zob. [marketing/README.md](marketing/README.md)) i `website/` (landing page w Astro, zob. [website/README.md](website/README.md)).
+
 ## Rozwój i testy
 
 ```bash
