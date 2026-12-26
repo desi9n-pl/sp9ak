@@ -1,5 +1,9 @@
 # Współpraca nad projektem
 
+> Zmiany w repozytorium przyjmujemy wyłącznie od zespołu: pull requesty i zgłoszenia od osób z zewnątrz
+> są wyłączone (zob. [Licencja](README.md#licencja)). Forki są mile widziane na warunkach licencji.
+> Poniższe zasady opisują pracę zespołu.
+
 Dziękujemy za zainteresowanie sp9ak. Ten dokument opisuje, jak przygotować środowisko i jak
 przeprowadzić zmianę od pomysłu do pull requesta. Agenci AI stosują te same zasady
 (dodatkowe wskazówki dla nich są w [AGENTS.md](AGENTS.md)).

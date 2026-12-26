@@ -1,5 +1,7 @@
 # sp9ak — aplikacja do dyktowania z korektą AI
 
+**Strona projektu:** [sp9ak.desi9n.pl](https://sp9ak.desi9n.pl) ([English](https://sp9ak.desi9n.pl/en.html))
+
 Lokalna aplikacja webowa do dyktowania głosowego po polsku i angielsku. Do rozpoznawania mowy używa Web Speech API, a do korekty **Gemini Nano** (lokalny model AI wbudowany w Chrome Beta). Domyślnie mowę rozpoznaje serwer Google; po przełączeniu na tryb **Offline** dźwięk i tekst zostają na komputerze (zob. [Tryby Online i Offline](#tryby-online-i-offline)).
 
 ---
