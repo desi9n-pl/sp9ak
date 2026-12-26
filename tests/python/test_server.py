@@ -1,4 +1,5 @@
 import http.client
+import io
 import json
 import tempfile
 import threading
@@ -8,6 +9,24 @@ from unittest import mock
 
 from server import app
 from server.ai_providers import ProviderError
+
+
+class QuietDisconnectTest(unittest.TestCase):
+    def report(self, error):
+        server = app.create_server(0)
+        self.addCleanup(server.server_close)
+        with mock.patch('sys.stderr', new_callable=io.StringIO) as stderr:
+            try:
+                raise error
+            except Exception:
+                server.handle_error(None, ('127.0.0.1', 0))
+        return stderr.getvalue()
+
+    def test_closed_client_is_silent(self):
+        self.assertEqual(self.report(BrokenPipeError()), '')
+
+    def test_other_errors_are_reported(self):
+        self.assertIn('ValueError', self.report(ValueError('boom')))
 
 
 class ServerTestCase(unittest.TestCase):
