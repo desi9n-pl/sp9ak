@@ -19,9 +19,9 @@ export function addConjunctionCommas(text, conjunctions, except) {
 }
 
 /** "nie wiem czy" -> "nie wiem, czy": an embedded question after a verb or noun that asks or doubts. */
-export function addQuestionCommas(text, leads) {
+export function addQuestionCommas(text, leads, words) {
     if (!leads.length) return text;
-    const re = new RegExp(`${LEFT}(${alternatives(leads)})\\s+(czy)${RIGHT}`, 'giu');
+    const re = new RegExp(`${LEFT}(${alternatives(leads)})\\s+(${words.source})${RIGHT}`, 'giu');
     return text.replace(re, '$1, $2');
 }
 

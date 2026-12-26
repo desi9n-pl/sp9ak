@@ -25,7 +25,7 @@ export function punctuate(text, language = 'pl-PL') {
     t = addEnumerationCommas(t, rules.enumeration);
     t = addSemicolons(t, rules.semicolons);
     t = addDashes(t, rules.dashes);
-    t = addConjunctionCommas(addQuestionCommas(t, rules.questionLeads), rules.conjunctions, rules.noCommaBefore);
+    t = addConjunctionCommas(addQuestionCommas(t, rules.questionLeads, rules.questionWords), rules.conjunctions, rules.noCommaBefore);
     t = tidySpacing(t);
     return guarded.restore(capitalizeSentences(closeSentence(t, rules.questionStart)));
 }
