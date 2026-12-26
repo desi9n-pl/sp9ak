@@ -6,7 +6,7 @@ import '../styles.css';
 // the film is rendered locally and not kept in git: the section shows it only when it is there
 const film = fs.existsSync('public/film/sp9ak.mp4');
 const title = 'sp9ak — mówisz i piszesz jednocześnie';
-const description = 'Dyktowanie po polsku i angielsku na Linuksie: klawiatura działa w trakcie mówienia, interpunkcja i historia zostają na komputerze.';
+const description = 'Dyktowanie po polsku i angielsku na Linuksie i macOS: klawiatura działa w trakcie mówienia, interpunkcja i historia zostają na komputerze.';
 
 const features = [
     ['wide', 'keys', 'Klawiatura w trakcie mówienia', 'Enter, myślnik, wykrzyknik czy pytajnik lądują za słowami, które właśnie wypowiadasz.'],
@@ -146,10 +146,10 @@ const features = [
             <h2 class="reveal">Zacznij <em>mówić</em></h2>
             <div class="split">
                 <ul class="needs reveal">
-                    <li>Linux 64-bit (Debian, Ubuntu lub zgodny)</li>
+                    <li>Linux 64-bit (Debian, Ubuntu lub zgodny) albo macOS</li>
                     <li>Google Chrome Beta 149 lub nowszy</li>
                     <li>Python 3 i mikrofon</li>
-                    <li>Skrót, zasobnik i okno na wierzchu: sesja X11</li>
+                    <li>Skrót, zasobnik i okno na wierzchu: tylko Linux (sesja X11)</li>
                 </ul>
                 <div class="terminal reveal"><pre><code><span>$</span> ./sp9ak.sh</code></pre><p>Jedna komenda: lokalny serwer i okno aplikacji. Instalację Chrome Beta i Gemini Nano opisuje README projektu.</p></div>
             </div>

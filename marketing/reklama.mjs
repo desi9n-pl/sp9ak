@@ -300,7 +300,7 @@ async function film(format) {
     await act('#langToggle');
 
     // ── global shortcuts, then into the office program ──
-    await cut('Globalne *skróty', 'Piszesz raport? Ctrl+F11 i mówisz, nie szukając okna.', async () => {
+    await cut('Globalne *skróty', 'Na Linuksie: Ctrl+F11 i mówisz, nie szukając okna.', async () => {
         await newNote();
         await stage(() => { window.S.cam.o = 0; });
     }, 'writer');
@@ -320,7 +320,7 @@ async function film(format) {
     await copyAndPaste();
 
     // ── a small window on top, listening to a film ──
-    await cut('Małe okno *zawsze *na *wierzchu', 'Siedzi w rogu ekranu, nad innymi programami.', async () => {
+    await cut('Małe okno *zawsze *na *wierzchu', 'Na Linuksie siedzi w rogu ekranu, nad innymi programami.', async () => {
         await newNote();
     }, 'film');
     await wait(.6);
@@ -412,7 +412,7 @@ async function film(format) {
     await tween('hue', { h: 215 }, .5);
     await wait(.4);
     sound('hit');
-    await card('', 'Pod spodem silnik mowy Chrome', ['Linux', 'Chrome Beta', 'okno przeglądarki']);
+    await card('', 'Pod spodem silnik mowy Chrome', ['Linux', 'macOS', 'Chrome Beta']);
     await wait(2.8);
 
     // ── outro ──
