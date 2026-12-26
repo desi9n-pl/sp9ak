@@ -40,7 +40,8 @@ em { font-style: normal; color: var(--accent); }
 .note, figcaption { font-size: 14px; color: var(--muted); }
 .eyebrow { color: var(--accent); font-weight: 700; }
 .pause { display: inline-block; margin-left: 6px; padding: 3px 12px; font-size: 12px; font-weight: 500; }
-.paused *, .paused *::before, .paused *::after { animation-play-state: paused !important; }
+.paused *, .paused *::before, .paused *::after,
+.off *, .off *::before, .off *::after { animation-play-state: paused !important; }
 
 .btn { display: inline-block; margin: 0 10px 10px 0; padding: 13px 26px; border-radius: 999px; background: var(--accent); color: #140f22; font-weight: 700; text-decoration: none; box-shadow: 0 10px 34px color-mix(in srgb, var(--accent) 45%, transparent); transition: transform .2s; }
 .btn:hover { transform: translateY(-3px); }
