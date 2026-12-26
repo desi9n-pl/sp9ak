@@ -45,6 +45,7 @@ def send_hotkey(action):
     request = urllib.request.Request(
         f'http://127.0.0.1:{PORT}/api/hotkey',
         data=json.dumps({'action': action}).encode(),
+        headers={'Content-Type': 'application/json'},
         method='POST',
     )
     # a missing server just means the app is closing

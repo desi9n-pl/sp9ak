@@ -58,7 +58,7 @@ export async function mockAI(page, calls = []) {
 
 /* Each test starts from an empty history; the server keeps sessions between pages. */
 async function resetSessions() {
-    await fetch(`${BASE}/api/sessions`, { method: 'POST', body: '[]' });
+    await fetch(`${BASE}/api/sessions`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '[]' });
 }
 
 /* Sound cues are switched off unless a test is about them: every fresh page would otherwise
