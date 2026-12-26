@@ -1,11 +1,17 @@
 """Own synthetic soundtrack for the sp9ak ad (nothing sampled): muzyka.py SECONDS EVENTS.json OUT.wav.
 EVENTS: [[seconds, "key"|"whoosh"|"pop"|"hit"], ...]. 128 BPM; the drums come in after the intro."""
-import array, json, math, random, sys, wave
+import array
+import json
+import math
+import random
+import sys
+import wave
 
 RATE = 44100
 BEAT = 60 / 128
 seconds = float(sys.argv[1])
-events = json.load(open(sys.argv[2]))
+with open(sys.argv[2]) as source:
+    events = json.load(source)
 data = [0.0] * int(seconds * RATE)
 noise = random.Random(7)
 CHORDS = [(220.0, 261.63, 329.63), (174.61, 220.0, 261.63), (261.63, 329.63, 392.0), (196.0, 246.94, 293.66)]
@@ -18,7 +24,10 @@ def add(start, length, fn):
 
 
 def kick(at):
-    add(at, 0.22, lambda t: 0.55 * math.exp(-t / 0.08) * math.sin(2 * math.pi * (48 * t + 90 * 0.035 * (1 - math.exp(-t / 0.035)))))
+    def sample(t):
+        sweep = 90 * 0.035 * (1 - math.exp(-t / 0.035))
+        return 0.55 * math.exp(-t / 0.08) * math.sin(2 * math.pi * (48 * t + sweep))
+    add(at, 0.22, sample)
 
 
 def hat(at, volume):
@@ -32,7 +41,26 @@ def hat(at, volume):
 
 
 def clap(at):
-    add(at, 0.18, lambda t: 0.17 * math.exp(-t / 0.045) * noise.uniform(-1, 1) * (1 if t > 0.012 or int(t * 250) % 2 == 0 else 0.3))
+    def sample(t):
+        gate = 1 if t > 0.012 or int(t * 250) % 2 == 0 else 0.3
+        return 0.17 * math.exp(-t / 0.045) * noise.uniform(-1, 1) * gate
+    add(at, 0.18, sample)
+
+
+def typing(at):
+    def sample(t):
+        click = 0.4 * math.exp(-t / 0.007) * noise.uniform(-1, 1)
+        return click + 0.18 * math.exp(-t / 0.02) * math.sin(2 * math.pi * 1800 * t)
+    add(at, 0.05, sample)
+
+
+def whoosh(at):
+    low = [0.0]
+
+    def sample(t):
+        low[0] += (0.02 + 0.5 * t) * (noise.uniform(-1, 1) - low[0])
+        return 0.5 * math.sin(math.pi * min(1.0, t / 0.45)) ** 2 * low[0]
+    add(max(0.0, at - 0.25), 0.45, sample)
 
 
 def note(at, length, freq, volume, decay, harmonics=(1.0, 0.0, 0.0)):
@@ -61,21 +89,17 @@ while beat * BEAT < seconds - 0.3:
         note(at + BEAT / 2, BEAT / 2, chord[0] / 4, 0.2, 0.3, (1.0, 0.45, 0.2))
     for step in range(4):
         order = (0, 1, 2, 1, 2, 0, 1, 2)[(beat * 4 + step) % 8]
-        note(at + step * BEAT / 4, BEAT / 4, chord[order] * (4 if step == 2 else 2), 0.05 if drums else 0.03, 0.07, (1.0, 0.3, 0.12))
+        freq = chord[order] * (4 if step == 2 else 2)
+        note(at + step * BEAT / 4, BEAT / 4, freq, 0.05 if drums else 0.03, 0.07, (1.0, 0.3, 0.12))
     beat += 1
 
 for at, kind in events:
     if kind == 'key':
-        add(at, 0.05, lambda t: 0.4 * math.exp(-t / 0.007) * noise.uniform(-1, 1) + 0.18 * math.exp(-t / 0.02) * math.sin(2 * math.pi * 1800 * t))
+        typing(at)
     elif kind == 'pop':
         add(at, 0.09, lambda t: 0.16 * math.exp(-t / 0.025) * math.sin(2 * math.pi * (520 * t + 2400 * t * t)))
     elif kind == 'whoosh':
-        low = [0.0]
-
-        def whoosh(t):
-            low[0] += (0.02 + 0.5 * t) * (noise.uniform(-1, 1) - low[0])
-            return 0.5 * math.sin(math.pi * min(1.0, t / 0.45)) ** 2 * low[0]
-        add(max(0.0, at - 0.25), 0.45, whoosh)
+        whoosh(at)
     elif kind == 'hit':
         kick(at)
         note(at, 1.6, 110.0, 0.22, 0.7, (1.0, 0.5, 0.3))
