@@ -28,7 +28,7 @@ Lokalna aplikacja webowa do dyktowania głosowego po polsku i angielsku. Do rozp
 - zamknięcie okna nie kończy programu: zakończ go przez **Cmd+Q**; ponowne `./sp9ak.sh` otwiera okno od nowa,
 - skróty w aplikacji używają klawisza **Ctrl**, nie Cmd.
 
-Kroki poniżej opisują Linuksa; flagi Gemini Nano ustawia się tak samo.
+Kroki poniżej opisują Linuksa. Korekta przez Gemini Nano na macOS nie była sprawdzona.
 
 ---
 
