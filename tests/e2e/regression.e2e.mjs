@@ -106,7 +106,7 @@ try {
         assert.match(await page.textContent('#toast'), /górnym okienku/);
         assert.equal(await page.locator('#toast').evaluate(t => t.classList.contains('show')), true);
         // selecting and copying still work
-        await page.keyboard.press('Control+a');
+        await page.keyboard.press('ControlOrMeta+a');
         const sel = await page.evaluate(() => {
             const c = document.getElementById('corrected');
             return c.value.substring(c.selectionStart, c.selectionEnd);

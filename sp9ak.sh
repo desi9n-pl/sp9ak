@@ -4,7 +4,7 @@ set -euo pipefail
 # Całość siedzi w funkcji, bo bash czyta skrypt na bieżąco: edycja pliku lub zmiana gałęzi
 # w trakcie działania appki psułaby parsowanie końcówki (sprzątanie po zamknięciu Chrome).
 main() {
-    local DIR DATA PORT PIDFILE PROFILE CHROME PAGE WIN_W WIN_H WIN_POS TRAY_PID SERVER_PID
+    local DIR DATA PORT PIDFILE PROFILE CHROME CHROME_ARGS MAC APPS PAGE WIN_W WIN_H WIN_POS TRAY_PID SERVER_PID
     DIR="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" && pwd)"
     PORT="${SP9AK_PORT:-17823}"
     PIDFILE="${SP9AK_PIDFILE:-/tmp/sp9ak.pid}"
@@ -21,19 +21,37 @@ main() {
         exit 1
     fi
 
-    if ! command -v google-chrome-beta &>/dev/null; then
+    MAC=""
+    [[ "$(uname -s)" == Darwin ]] && MAC=1
+    CHROME="google-chrome-beta"
+    # Na macOS Chrome nie ma polecenia w PATH: siedzi w katalogu programów
+    if [[ -n "$MAC" ]] && ! command -v "$CHROME" &>/dev/null; then
+        for APPS in "$HOME/Applications" /Applications; do
+            if [[ -x "$APPS/Google Chrome Beta.app/Contents/MacOS/Google Chrome Beta" ]]; then
+                CHROME="$APPS/Google Chrome Beta.app/Contents/MacOS/Google Chrome Beta"
+                break
+            fi
+        done
+    fi
+
+    if ! command -v "$CHROME" &>/dev/null; then
         echo "Błąd: google-chrome-beta nie jest zainstalowany." >&2
         echo "Pobierz: https://www.google.com/chrome/beta/" >&2
         exit 1
     fi
-    CHROME="google-chrome-beta"
     PAGE="index.html"
     [[ "${1:-}" == "--test" ]] && PAGE="nano-check/index.html"
+    CHROME_ARGS=(--app="http://localhost:$PORT/$PAGE" --user-data-dir="$PROFILE")
 
     # Aplikacja już działa (np. drugie kliknięcie skrótu): tylko pokaż okno. Ponowny start zabiłby
     # serwer, a Chrome z tym samym profilem przekazałby okno działającemu procesowi i od razu wyszedł.
     if [[ -f "$PIDFILE" ]] && kill -0 "$(<"$PIDFILE")" 2>/dev/null; then
-        wmctrl -a sp9ak 2>/dev/null || true
+        # Na macOS program działa dalej po zamknięciu okna, więc otwieramy je od nowa
+        if [[ -n "$MAC" ]]; then
+            "$CHROME" "${CHROME_ARGS[@]}" >/dev/null 2>&1 &
+        else
+            wmctrl -a sp9ak 2>/dev/null || true
+        fi
         exit 0
     fi
 
@@ -59,12 +77,14 @@ main() {
     for tool in wmctrl xdotool; do
         command -v "$tool" &>/dev/null || MISSING+=("$tool")
     done
-    if (( ${#MISSING[@]} == 0 )); then
+    TRAY_PID=""
+    if [[ -n "$MAC" ]]; then
+        echo "macOS: bez ikony w zasobniku i skrótu Ctrl+F11. Program kończy Cmd+Q, samo zamknięcie okna nie wystarcza."
+    elif (( ${#MISSING[@]} == 0 )); then
         (cd "$DIR" && SP9AK_PORT="$PORT" exec python3 -m desktop.tray) >/dev/null 2>&1 &
         TRAY_PID=$!
     else
         echo "Uwaga: brak ${MISSING[*]} – bez ikony w trayu i globalnego skrótu (sudo apt install ${MISSING[*]})." >&2
-        TRAY_PID=""
     fi
 
     # Sprzątanie także po SIGTERM/SIGHUP, inaczej zabity launcher zostawia tray i serwer (kolejne ikony w trayu)
@@ -77,8 +97,7 @@ main() {
     trap 'cleanup; exit 143' TERM HUP INT
 
     "$CHROME" \
-        --app="http://localhost:$PORT/$PAGE" \
-        --user-data-dir="$PROFILE" \
+        "${CHROME_ARGS[@]}" \
         --no-default-browser-check \
         --no-first-run \
         --autoplay-policy=no-user-gesture-required \

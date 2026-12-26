@@ -16,6 +16,64 @@ def free_port():
         return s.getsockname()[1]
 
 
+def link_path_without(bin_dir, *skipped):
+    """Linki do wszystkich programów z PATH poza wymienionymi."""
+    for directory in os.environ['PATH'].split(os.pathsep):
+        if not os.path.isdir(directory):
+            continue
+        for entry in os.scandir(directory):
+            target = bin_dir / entry.name
+            if entry.name in skipped or target.exists():
+                continue
+            try:
+                runnable = entry.is_file() and os.access(entry.path, os.X_OK)
+            except PermissionError:  # macOS: /usr/sbin ma pliki, których nie wolno sprawdzić
+                continue
+            if runnable:
+                target.symlink_to(entry.path)
+
+
+class MacLauncherTest(unittest.TestCase):
+    def test_finds_chrome_beta_among_the_applications_and_reopens_its_window(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp = Path(tmp)
+            bin_dir = tmp / 'bin'
+            bin_dir.mkdir()
+            link_path_without(bin_dir, 'uname', 'google-chrome-beta')
+            (bin_dir / 'uname').write_text('#!/bin/sh\necho Darwin\n')
+            (bin_dir / 'uname').chmod(0o755)
+            bundle = tmp / 'Applications/Google Chrome Beta.app/Contents/MacOS'
+            bundle.mkdir(parents=True)
+            chrome = bundle / 'Google Chrome Beta'
+            chrome.write_text(f'#!/bin/sh\necho "$1" >> "{tmp}/launches"\nsleep 3\n')
+            chrome.chmod(0o755)
+            port = free_port()
+            env = {
+                **os.environ,
+                'HOME': str(tmp),
+                'PATH': str(bin_dir),
+                'SP9AK_PORT': str(port),
+                'SP9AK_PIDFILE': str(tmp / 'pid'),
+                'SP9AK_DATA': str(tmp / 'data'),
+            }
+            first = subprocess.Popen([str(ROOT / 'sp9ak.sh')], env=env, stdout=subprocess.DEVNULL)
+            try:
+                launches = tmp / 'launches'
+                for _ in range(100):
+                    if launches.exists():
+                        break
+                    time.sleep(0.1)
+                subprocess.run([str(ROOT / 'sp9ak.sh')], env=env, timeout=10, check=True)
+                for _ in range(30):
+                    if len(launches.read_text().splitlines()) == 2:
+                        break
+                    time.sleep(0.1)
+                self.assertEqual(launches.read_text().splitlines(), [f'--app=http://localhost:{port}/index.html'] * 2)
+            finally:
+                first.terminate()
+                first.wait()
+
+
 class SecondLaunchTest(unittest.TestCase):
     def test_second_launch_keeps_running_server(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -84,17 +142,8 @@ class SecondLaunchTest(unittest.TestCase):
             tmp = Path(tmp)
             bin_dir = tmp / 'bin'
             bin_dir.mkdir()
-            # PATH bez wmctrl/xdotool: linki do wszystkich innych programów, wmctrl jako atrapa
-            for directory in os.environ['PATH'].split(os.pathsep):
-                if not os.path.isdir(directory):
-                    continue
-                for entry in os.scandir(directory):
-                    target = bin_dir / entry.name
-                    if entry.name in ('wmctrl', 'xdotool', 'google-chrome-beta') or target.exists():
-                        continue
-                    if entry.is_file() and os.access(entry.path, os.X_OK):
-                        target.symlink_to(entry.path)
-            for name, body in (('wmctrl', 'exit 0'), ('google-chrome-beta', 'exit 0')):
+            link_path_without(bin_dir, 'wmctrl', 'xdotool', 'google-chrome-beta', 'uname')
+            for name, body in (('wmctrl', 'exit 0'), ('google-chrome-beta', 'exit 0'), ('uname', 'echo Linux')):
                 (bin_dir / name).write_text(f'#!/bin/sh\n{body}\n')
                 (bin_dir / name).chmod(0o755)
             env = {

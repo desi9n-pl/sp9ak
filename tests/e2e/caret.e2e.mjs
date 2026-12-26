@@ -124,7 +124,7 @@ try {
         await setText(page, LINES);
         await page.evaluate(() => { const f = document.getElementById('output'); f.scrollTop = f.scrollHeight; });
         await assertAligned(page, 'end of a scrolled text');
-        await page.keyboard.press('Control+Home');
+        await page.keyboard.press(process.platform === 'darwin' ? 'Meta+ArrowUp' : 'Control+Home');
         await assertAligned(page, 'back to the top');
         await page.evaluate(() => { const f = document.getElementById('output'); f.scrollTop = f.scrollHeight; });
         await page.waitForTimeout(100);
