@@ -25,8 +25,38 @@ async function saveExtKey(page) {
     await page.click('#settingsBtn');
 }
 
+/* A browser that can recognize Polish on the device. */
+const LOCAL_SR = () => {
+    const proto = window.SpeechRecognition.prototype;
+    Object.defineProperty(proto, 'processLocally', { configurable: true,
+        get() { return this.local ?? false; }, set(value) { this.local = value; } });
+    window.SpeechRecognition.available = async ({ langs }) => (langs[0] === 'pl-PL' ? 'available' : 'unavailable');
+};
+
 await start();
 try {
+    await check('offline mode: recognition stays on the device, the choice survives a reload, no external AI', async () => {
+        const calls = [];
+        const { page, errors, ctx } = await dictPage({ initScripts: [LOCAL_SR] });
+        page.on('request', request => { if (request.url().includes('/api/ai')) calls.push(request.url()); });
+        await page.click('#offlineToggle');
+        await page.reload();
+        assert.equal(await page.textContent('#offlineToggle'), 'Offline');
+        await page.click('#typeBtn');
+        await toggleDictation(page);
+        assert.equal(await page.evaluate(() => window.__sr.processLocally), true);
+        await toggleDictation(page);
+        await page.click('#langToggle');
+        await toggleDictation(page);
+        assert.match(await page.textContent('#msg'), /Offline: brak rozpoznawania/);
+        await page.click('#offlineToggle');
+        await toggleDictation(page);
+        assert.equal(await page.evaluate(() => window.__sr.processLocally), false);
+        assert.deepEqual(calls, []);
+        assert.deepEqual(errors, []);
+        await ctx.close();
+    });
+
     await check('offline: dictation, rule-based punctuation and sessions work locally', async () => {
         const { page, ctx } = await dictPage();
         await ctx.setOffline(true);
@@ -45,10 +75,10 @@ try {
         await toggleDictation(page);
         await page.evaluate(() => window.__say('zdanie przed awarią'));
         await page.evaluate(() => { window.__netDown = true; window.__fail('network'); });
-        // 1 + 1s + 2s + 4s of delays, then give up
-        await page.waitForFunction(() => !document.getElementById('dictBtn').classList.contains('on'), null, { timeout: 20000 });
+        // 0.25s + 0.5s + 1s + 2s + 4s + 8s of delays, then give up
+        await page.waitForFunction(() => !document.getElementById('dictBtn').classList.contains('on'), null, { timeout: 30000 });
         const starts = await page.evaluate(() => window.__starts);
-        assert.ok(starts >= 3 && starts <= 6, `liczba startów: ${starts} (ponawianie powinno być ograniczone)`);
+        assert.ok(starts >= 3 && starts <= 8, `liczba startów: ${starts} (ponawianie powinno być ograniczone)`);
         assert.match(await page.inputValue('#output'), /zdanie przed awarią/);
         assert.match(await page.inputValue('#corrected'), /Zdanie przed awarią/);
         assert.match(await text(page, '#toast'), /przerwane|internetu/);
@@ -83,7 +113,7 @@ try {
         await toggleDictation(page);
         await page.evaluate(() => window.__say('pierwsza część'));
         await page.evaluate(() => { window.__netDown = true; window.__fail('network'); });
-        await page.waitForTimeout(300);
+        await page.waitForTimeout(100);
         await page.evaluate(() => { window.__netDown = false; });   // connection returns before the next retry
         await page.waitForFunction(() => window.__sr.on && window.__starts >= 2, null, { timeout: 8000 });
         await page.waitForTimeout(100);

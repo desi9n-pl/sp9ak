@@ -1,8 +1,15 @@
+/* the desi9n.pl typeface, shipped with the app so it also works offline (licence: ../fonts/LICENCE.txt) */
+@font-face { font-family: 'Ubuntu'; font-weight: 400; font-display: swap; src: url('../fonts/ubuntu-regular.woff2') format('woff2'); }
+@font-face { font-family: 'Ubuntu'; font-weight: 500; font-display: swap; src: url('../fonts/ubuntu-medium.woff2') format('woff2'); }
+@font-face { font-family: 'Ubuntu'; font-weight: 600 800; font-display: swap; src: url('../fonts/ubuntu-bold.woff2') format('woff2'); }
+
 *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
 html, body { height: 100%; }
 
 /* Author styles such as display:flex would otherwise beat the browser's [hidden] rule. */
 [hidden] { display: none !important; }
+
+button, input, select, textarea, kbd { font-family: inherit; }
 
 body {
     display: flex;
@@ -11,7 +18,7 @@ body {
     height: 100vh;
     padding: 14px;
     overflow: auto;   /* zoomed text may exceed the window: scroll instead of clipping */
-    font-family: system-ui, -apple-system, sans-serif;
+    font-family: Ubuntu, system-ui, -apple-system, sans-serif;
     background: var(--bg);
     color: var(--text);
     transition: background 0.25s, color 0.25s;

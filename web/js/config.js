@@ -9,6 +9,10 @@ export const STORAGE_KEYS = {
     extKey: 'sp9ak-ext-key',
     sessions: 'sp9ak-sessions',
     sounds: 'sp9ak-sounds',
+    caretBlink: 'sp9ak-caret-blink',
+    startWith: 'sp9ak-start-with',
+    revisionLimit: 'sp9ak-revision-limit',
+    offline: 'sp9ak-offline',
 };
 
 export const DEFAULT_THEME = 'sepia';

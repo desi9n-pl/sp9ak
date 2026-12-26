@@ -132,6 +132,15 @@ const FAKE_SR = () => {
         sr.results.push(Object.assign([{ transcript: text }], { isFinal }));
         sr.onresult({ resultIndex: idx, results: sr.results });
     };
+    // As __say, but like the real engine an unfinished result is replaced by its newer version.
+    window.__hear = (text, isFinal = false) => {
+        const sr = window.__sr;
+        if (!sr?.on) return;
+        const last = sr.results.length - 1;
+        const idx = last >= 0 && !sr.results[last].isFinal ? last : last + 1;
+        sr.results[idx] = Object.assign([{ transcript: text }], { isFinal });
+        sr.onresult({ resultIndex: idx, results: sr.results });
+    };
 };
 
 /* A page with the speech stand-in and all panels closed. Collects page errors.

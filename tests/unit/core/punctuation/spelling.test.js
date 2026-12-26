@@ -63,8 +63,16 @@ describe('embedded questions and fixed phrases', () => {
         ['sprawdź czy drzwi są zamknięte', 'Sprawdź, czy drzwi są zamknięte'],
         ['czy to działa czy nie', 'Czy to działa czy nie?'],
         ['mam pytanie czy możemy się spotkać', 'Mam pytanie, czy możemy się spotkać'],
+        ['więc już wiesz co się stało', 'Więc już wiesz, co się stało'],
+        ['nie pamiętam kto to powiedział', 'Nie pamiętam, kto to powiedział'],
+        ['powiedz ile to kosztuje', 'Powiedz, ile to kosztuje'],
     ])('%j', (input, expected) => {
         expect(punctuate(input)).toBe(expected);
+    });
+
+    const fixedPhrases = ['wiem co najmniej trzy sposoby', 'sprawdź co tydzień', 'wiem co prawda niewiele'];
+    it.each(fixedPhrases)('leaves a fixed phrase with "co" alone: %j', input => {
+        expect(punctuate(input)).not.toContain(',');
     });
 
     it.each([

@@ -113,10 +113,17 @@ class Handler(SimpleHTTPRequestHandler):
         """Ciche logi – serwer działa w tle launchera."""
 
 
+class Server(ThreadingHTTPServer):
+    def handle_error(self, request, client_address):
+        # okno zamknięte w trakcie odpowiedzi to nie błąd serwera
+        if not isinstance(sys.exc_info()[1], (BrokenPipeError, ConnectionResetError)):
+            super().handle_error(request, client_address)
+
+
 def create_server(port, sessions_path=None, window=x11):
     sessions_path = sessions_path or os.environ.get('SP9AK_SESSIONS') or ROOT / 'sessions.json'
     handler = partial(Handler, store=SessionStore(sessions_path), hotkey=HotkeySignal(), window=window)
-    return ThreadingHTTPServer(('127.0.0.1', port), handler)
+    return Server(('127.0.0.1', port), handler)
 
 
 def main(argv=None):

@@ -162,3 +162,19 @@ describe('reportOffline', () => {
         expect(statuses.at(-1)).toEqual({ level: 'off', text: 'Brak połączenia z internetem' });
     });
 });
+
+describe('the offline mode', () => {
+    it('sends no request while blocked, and works again afterwards', async () => {
+        const values = new Map([['sp9ak-ext-provider', 'claude'], ['sp9ak-ext-key', 'sk-ant-test-key-1234'], ['sp9ak-ext-model', 'm']]);
+        const storage = { get: (key, fallback) => values.get(key) ?? fallback, set() {}, remove() {} };
+        const fetchFn = vi.fn(async () => ({ json: async () => ({ text: 'OK' }) }));
+        const external = new ExternalAi({ storage, log: { ok() {}, err() {} }, fetchFn, isOnline: () => true });
+        external.block(true);
+        await expect(external.call('', 'x')).rejects.toThrow('offline');
+        expect(await external.activate()).toBe(false);
+        expect(await external.test(external.config)).toBe(false);
+        expect(fetchFn).not.toHaveBeenCalled();
+        external.block(false);
+        expect(await external.activate()).toBe(true);
+    });
+});

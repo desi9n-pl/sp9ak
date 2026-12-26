@@ -106,7 +106,7 @@ try {
         assert.match(await page.textContent('#toast'), /górnym okienku/);
         assert.equal(await page.locator('#toast').evaluate(t => t.classList.contains('show')), true);
         // selecting and copying still work
-        await page.keyboard.press('Control+a');
+        await page.keyboard.press('ControlOrMeta+a');
         const sel = await page.evaluate(() => {
             const c = document.getElementById('corrected');
             return c.value.substring(c.selectionStart, c.selectionEnd);
@@ -190,6 +190,20 @@ try {
         await page.evaluate(() => window.__say('drugie'));
         await toggleDictation(page);
         assert.match(await page.inputValue('#output'), /pierwsze\s+drugie/);
+        await ctx.close();
+    });
+    await check('case bar: several styles can be applied to the same selection one after another', async () => {
+        const { page, ctx } = await dictPage();
+        await page.evaluate(() => {
+            document.getElementById('correctedSection').hidden = false;
+            document.getElementById('corrected').value = 'ala ma kota';
+        });
+        await page.click('#corrected');
+        await page.keyboard.press('ControlOrMeta+a');
+        await page.click('.case-btn[data-case="upper"]');
+        assert.equal(await page.inputValue('#corrected'), 'ALA MA KOTA');
+        await page.click('.case-btn[data-case="lower"]');
+        assert.equal(await page.inputValue('#corrected'), 'ala ma kota');
         await ctx.close();
     });
 } finally {

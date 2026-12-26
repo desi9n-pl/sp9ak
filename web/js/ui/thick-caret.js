@@ -9,10 +9,14 @@
  * Very long texts still cost about as much as the field's own layout, so above MAX_LENGTH the native caret
  * comes back; it also comes back for good if a measurement ever fails, so the field never loses its caret.
  *
- * `drawAt` may name another place to draw the bar: during dictation the field's caret stays before the words
- * still being recognized (see SpeechSpan.apply), yet the user expects it at the end of what is on screen.
+ * `drawAt` may name a place to draw the bar and keep in view: during dictation the field's caret follows the
+ * words still being recognized, which are set from code, and Chrome does not scroll the field to such a caret.
  */
 export const MAX_LENGTH = 20000;
+/** How far the bar sticks out above and below the line, in px, to stand out from the letters. */
+const OVERSHOOT = 3;
+/** How many lines the field scrolls at once when dictated text reaches its bottom edge. */
+const SCROLL_LINES = 3;
 
 const COPIED_STYLES = [
     'fontFamily', 'fontSize', 'fontWeight', 'fontStyle', 'fontVariant', 'fontStretch',
@@ -81,21 +85,41 @@ export class ThickCaret {
             bar.hidden = true;
             return;
         }
-        const position = Math.min(this.drawAt() ?? el.selectionStart, el.value.length);
+        const drawn = this.drawAt();
+        const position = Math.min(drawn ?? el.selectionStart, el.value.length);
         const { left, top, height } = this.#measure(position);
-        const x = el.offsetLeft + el.clientLeft + left - el.scrollLeft;
-        const y = el.offsetTop + el.clientTop + top - el.scrollTop;
+        if (drawn !== null) this.#scrollInto(top, height);
+        // whole pixels, so the 3px bar is the same on both sides of the letter boundary
+        const x = Math.round(el.offsetLeft + el.clientLeft + left - el.scrollLeft);
+        const y = el.offsetTop + el.clientTop + top - el.scrollTop - OVERSHOOT;
         // scrolled out of the visible part of the field
         const above = y + height < el.offsetTop + el.clientTop;
         const below = y >= el.offsetTop + el.clientTop + el.clientHeight;
         bar.hidden = above || below;
         if (bar.hidden) return;
-        bar.style.transform = `translate(${x}px, ${y}px)`;
-        bar.style.height = `${height}px`;
+        // `translate`, not `transform`: the blink animates `scale`, which must act on the bar itself and then be moved
+        // (a transform is applied inside the scale, so the bar would shrink towards the field's corner instead)
+        bar.style.translate = `${x}px ${y}px`;
+        bar.style.height = `${height + 2 * OVERSHOOT}px`;
         // restart the blink, so the caret stays visible while it moves, like the native one
         bar.classList.remove('blink');
         void bar.offsetWidth;
         bar.classList.add('blink');
+    }
+
+    /**
+     * The field does not scroll to a caret set from code, so it would run off the bottom while dictating. Scrolls by whole steps of SCROLL_LINES lines instead of one line per word.
+     */
+    #scrollInto(top, height) {
+        const { el } = this;
+        const padding = parseFloat(getComputedStyle(el).paddingBottom) || 0;
+        const overflow = top + height - (el.scrollTop + el.clientHeight - padding);
+        if (overflow > 0) {
+            const step = SCROLL_LINES * height;
+            el.scrollTop += Math.ceil(overflow / step) * step;
+        } else if (top < el.scrollTop) {
+            el.scrollTop = top;
+        }
     }
 
     /** Caret position inside the field's padding box, without scrolling. */

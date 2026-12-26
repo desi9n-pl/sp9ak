@@ -1,0 +1,387 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<!-- Stage of the sp9ak ad. Nothing here animates by itself: reklama.mjs calls S.tick() once per frame,
+     so every frame is a pure function of the time and rendering speed does not matter. -->
+<style>
+@font-face { font-family: 'Ubuntu'; font-weight: 400; src: url('fonts/ubuntu-regular.woff2') format('woff2'); }
+@font-face { font-family: 'Ubuntu'; font-weight: 500; src: url('fonts/ubuntu-medium.woff2') format('woff2'); }
+@font-face { font-family: 'Ubuntu'; font-weight: 600 900; src: url('fonts/ubuntu-bold.woff2') format('woff2'); }
+* { box-sizing: border-box; margin: 0; }
+html, body { width: 100%; height: 100%; overflow: hidden; background: #0e0b1a; color: #fff; font-family: Ubuntu, system-ui, sans-serif; }
+#shade, #bg, #fx, #heads, #keys, #words, #card, #flash { position: fixed; inset: 0; pointer-events: none; }
+.blob { position: absolute; width: 620px; height: 620px; margin: -310px; border-radius: 50%; }
+#grid { position: absolute; inset: -60px; background-image: linear-gradient(#ffffff0d 1px, transparent 1px), linear-gradient(90deg, #ffffff0d 1px, transparent 1px); background-size: 48px 48px; }
+#world { position: fixed; inset: 0; perspective: 1400px; }
+#rig { position: absolute; left: 0; top: 0; width: 600px; height: 560px; transform-origin: 0 0; }
+iframe { width: 100%; height: 100%; border: 0; border-radius: 16px; background: #fff; box-shadow: 0 30px 80px #000c, 0 0 0 1px #ffffff26; }
+#cursor { position: absolute; width: 26px; height: 26px; filter: drop-shadow(0 3px 5px #0008); }
+.ring { position: absolute; border-radius: 50%; border: 3px solid #ffc15e; }
+.spark { position: absolute; width: 7px; height: 7px; margin: -3.5px; border-radius: 2px; }
+.head { position: absolute; font-weight: 700; letter-spacing: -.01em; line-height: 1.02; }
+.head span { display: inline-block; white-space: pre; }
+.head em { font-style: normal; background: linear-gradient(100deg, #ffd27a, #ff6fae); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.sub { position: absolute; font-size: 17px; line-height: 1.4; color: #d9d3f0; }
+.key { position: absolute; min-width: 74px; height: 68px; padding: 0 18px; margin-top: -34px; display: flex; align-items: center; justify-content: center; border-radius: 14px; font-size: 27px; font-weight: 800; color: #221a35; background: linear-gradient(#fff, #d9d4ea); white-space: nowrap; }
+.word { position: absolute; padding: 6px 14px; border-radius: 999px; font-size: 19px; font-weight: 700; background: #ffffff1c; border: 1px solid #ffffff38; white-space: nowrap; }
+#card svg { position: absolute; color: #fff; overflow: visible; }
+#card g.l { transform-box: fill-box; transform-origin: center bottom; }
+#card u { position: absolute; text-decoration: none; }
+#card .bar { position: absolute; width: 9px; border-radius: 5px; background: linear-gradient(#ffd27a, #ff6fae); }
+.chip { position: absolute; padding: 9px 17px; border-radius: 999px; font-size: 16px; font-weight: 700; background: #ffffff17; border: 1px solid #ffffff3d; white-space: nowrap; }
+/* the zoomed app slides under the headline, never over it */
+#shade { opacity: 0; background: linear-gradient(90deg, #0e0b1af7 0 290px, #0e0b1ab0 330px, #0e0b1a00 365px); }
+@media (orientation: portrait) { #shade { background: linear-gradient(180deg, #0e0b1af7 0 190px, #0e0b1ab0 215px, #0e0b1a00 240px); } }
+/* a desktop with other programs, all of them illustrations */
+#os { position: fixed; inset: 0; opacity: 0; background: linear-gradient(135deg, #24405f, #3b2f5e 60%, #5a2f55); }
+#taskbar { position: absolute; left: 0; right: 0; bottom: 0; height: 30px; background: #14121fee; display: flex; align-items: center; gap: 8px; padding: 0 12px; font-size: 12px; }
+#taskbar i { width: 18px; height: 18px; border-radius: 5px; background: #ffffff30; }
+#taskbar i.on { background: #fb8c00; border-radius: 50%; }
+#taskbar span { margin-left: auto; }
+.win { position: absolute; display: flex; flex-direction: column; border-radius: 10px; overflow: hidden; background: #f4f4f6; color: #222; box-shadow: 0 24px 60px #000a; }
+.win header { flex: none; padding: 8px 14px; font-size: 12px; font-weight: 500; background: #dedde4; color: #333; }
+.win .url { margin: 6px 10px; padding: 5px 12px; border-radius: 14px; background: #fff; border: 1px solid #ccc; font-size: 11px; color: #666; }
+.form { flex: 1; background: #fff; padding: 14px 24px; font-size: 12px; }
+.form h3 { font-size: 18px; margin-bottom: 8px; }
+.form label { display: block; margin: 8px 0 3px; color: #555; font-weight: 500; }
+.form .field { border: 1px solid #bbb; border-radius: 6px; padding: 6px 9px; min-height: 29px; }
+.form .area { height: 170px; white-space: pre-wrap; font-size: 13px; line-height: 1.5; }
+.form .send { display: inline-block; margin-top: 10px; padding: 7px 20px; border-radius: 6px; background: #2f6fde; color: #fff; font-weight: 700; }
+.menu, .tools { display: flex; gap: 14px; padding: 5px 12px; font-size: 11px; background: #ececf0; border-bottom: 1px solid #d5d4dc; }
+.tools { gap: 6px; } .tools b { min-width: 20px; padding: 2px 6px; border: 1px solid #c9c8d2; border-radius: 4px; background: #fff; text-align: center; font-weight: 700; }
+.paper { flex: 1; background: #c9c8cf; padding: 14px 40px 0; }
+.sheet { height: 100%; background: #fff; box-shadow: 0 2px 10px #0004; padding: 26px 34px; font-size: 13px; line-height: 1.6; }
+.sheet h3 { font-size: 19px; margin-bottom: 8px; }
+.sheet .area { white-space: pre-wrap; }
+.film { flex: 1; position: relative; background: #0b1026; }
+.film svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.subtitle { position: absolute; left: 40px; right: 40px; bottom: 34px; text-align: center; font-size: 16px; font-weight: 500; color: #f4f1e8; text-shadow: 0 1px 2px #000, 0 0 8px #000; }
+.progress { position: absolute; left: 22px; right: 60px; bottom: 11px; height: 2px; background: #ffffff30; } .progress i { display: block; height: 100%; background: #e9e4d8; }
+.pasted { background: #ffd27a; }
+.banner { position: absolute; left: 50%; top: 12px; translate: -50% 0; padding: 9px 24px; border-radius: 16px; background: #0e0b1af2; text-align: center; box-shadow: 0 10px 30px #0008; white-space: nowrap; }
+.banner h2 { font-size: 24px; font-weight: 700; } .banner h2 em { font-style: normal; color: #fb8c00; } .banner p { font-size: 13px; color: #d9d3f0; }
+@media (orientation: portrait) { .form .area { height: 130px; } }
+@media (orientation: portrait) { .banner { white-space: normal; width: 500px; } }
+#note { position: fixed; left: 0; right: 0; bottom: 7px; text-align: center; font-size: 10px; opacity: .45; }
+#flash { background: #fff; opacity: 0; }
+</style>
+<div id="bg"><div class="blob"></div><div class="blob"></div><div class="blob"></div><div id="grid"></div></div>
+<div id="os"></div>
+<div id="world"><div id="rig"><iframe src="index.html" allow="microphone; clipboard-write"></iframe></div></div>
+<div id="shade"></div>
+<div id="words"></div><div id="heads"></div><div id="keys"></div><div id="card"></div>
+<div id="note">mowa w nagraniu jest symulowana · okna innych programów to ilustracje</div>
+<div id="flash"></div>
+<script>
+/* WORDMARK and DESI9N are put in front of this script by reklama.mjs */
+const W = innerWidth, Hh = innerHeight, portrait = Hh > W, BEAT = 60 / 128;
+const $ = id => document.getElementById(id);
+const make = (parent, className, text = '') => { const e = document.createElement('div'); e.className = className; e.textContent = text; parent.append(e); return e; };
+const clamp = v => Math.max(0, Math.min(1, v));
+const EASE = {
+    out: p => 1 - (1 - p) ** 3,
+    inOut: p => (p < .5 ? 4 * p ** 3 : 1 - (-2 * p + 2) ** 3 / 2),
+    back: p => 1 + 2.7 * (p - 1) ** 3 + 1.7 * (p - 1) ** 2,
+    in: p => p ** 3,
+    lin: p => p,
+};
+/** Where the app (rig) sits when the camera is not zoomed: centre of its area and scale. */
+const HOME = portrait ? { cx: W / 2, cy: 610, s: .86 } : { cx: 650, cy: 266, s: .9 };
+const appW = portrait ? 540 : 600, appH = portrait ? 640 : 560;
+$('rig').style.width = `${appW}px`;
+$('rig').style.height = `${appH}px`;
+
+const S = {
+    t: 0,
+    tweens: [],
+    live: [],
+    // camera: the app point (fx, fy) is shown at the screen point (cx, cy)
+    cam: { fx: appW / 2, fy: appH / 2, cx: HOME.cx, cy: HOME.cy, s: HOME.s, rx: 0, ry: 0, rz: 0, blur: 0, o: 0 },
+    os: { o: 0 },
+    talking: null,
+    cursor: { x: appW + 40, y: appH, s: 1, o: 0 },
+    flash: { o: 0 },
+    hue: { h: 258 },
+
+    /** Animates the numeric fields of `target` from their current values. */
+    to(target, values, duration, ease = 'inOut', delay = 0) {
+        this.tweens.push({ target, values, duration, ease: EASE[ease], start: this.t + delay, from: null });
+    },
+
+    /** Calls `update(age)` every frame for `life` seconds, then removes the element. */
+    add(element, life, update) {
+        this.live.push({ element, life, update, start: this.t });
+        update(0);
+    },
+
+    tick(dt) {
+        this.t += dt;
+        this.tweens = this.tweens.filter(tw => {
+            if (this.t < tw.start) return true;
+            tw.from ??= Object.fromEntries(Object.keys(tw.values).map(k => [k, tw.target[k]]));
+            const p = clamp((this.t - tw.start) / tw.duration);
+            for (const [k, v] of Object.entries(tw.values)) tw.target[k] = tw.from[k] + (v - tw.from[k]) * tw.ease(p);
+            return p < 1;
+        });
+        this.live = this.live.filter(item => {
+            const age = this.t - item.start;
+            if (age > item.life) { item.element.remove(); return false; }
+            item.update(age);
+            return true;
+        });
+        this.render();
+    },
+
+    render() {
+        const headed = document.querySelector('.head:not([data-leaving])');
+        const shade = $('shade');
+        shade.style.opacity = this.shade = clamp((this.shade ?? 0) + (headed ? .08 : -.08));
+        const t = this.t, c = this.cam, pulse = Math.exp(-((t % BEAT) / .12));
+        document.querySelectorAll('.blob').forEach((blob, i) => {
+            const x = W * (.5 + .46 * Math.sin(t * (.23 + i * .11) + i * 2.1));
+            const y = Hh * (.5 + .44 * Math.cos(t * (.31 + i * .07) + i * 4));
+            blob.style.transform = `translate(${x}px, ${y}px) scale(${1 + .07 * pulse})`;
+            blob.style.background = `radial-gradient(closest-side, hsl(${this.hue.h + i * 48} 75% 52% / ${.42 + .08 * pulse}), transparent)`;
+        });
+        $('grid').style.transform = `translate(${(t * 14) % 48}px, ${(t * 22) % 48}px)`;
+        // a slow sway keeps even a still moment alive
+        const sway = Math.sin(t * 1.3) * 1.4, bob = Math.sin(t * 1.9) * 3;
+        const rig = $('rig');
+        rig.style.opacity = c.o;
+        rig.style.filter = c.blur > .2 ? `blur(${c.blur}px)` : 'none';
+        rig.style.transform = `translate(${c.cx}px, ${c.cy + bob}px) rotateX(${c.rx}deg) rotateY(${c.ry + sway}deg) rotateZ(${c.rz}deg) scale(${c.s}) translate(${-c.fx}px, ${-c.fy}px)`;
+        $('os').style.opacity = this.os.o;
+        // the film on the desktop: a slow push in, a train going by, rain, and a rim light on whoever speaks
+        const shot = document.querySelector('#os .shot');
+        if (shot) {
+            const age = t - this.filmStart;
+            shot.setAttribute('transform', `translate(295 194) scale(${1 + age * .006}) translate(-295 -194)`);
+            // 270 = three windows, after which the passengers repeat
+            for (const [part, speed] of [['.train', 38], ['.wet', 38]]) shot.querySelector(part).setAttribute('transform', `translate(${(age * speed) % 270} 0)`);
+            shot.querySelector('.rain').setAttribute('transform', `translate(${-(age * 70) % 75} ${(age * 420) % 388})`);
+            shot.querySelectorAll('.voice').forEach(rim => rim.setAttribute('opacity', rim.dataset.who === this.talking ? .9 : .28));
+            document.querySelector('#os .progress i').style.width = `${34 + age * .5}%`;
+        }
+        const cur = $('cursor');
+        if (cur) Object.assign(cur.style, { opacity: this.cursor.o, transform: `translate(${this.cursor.x}px, ${this.cursor.y}px) scale(${this.cursor.s})` });
+        $('flash').style.opacity = this.flash.o;
+    },
+
+    /** Moves the camera. `fx, fy` are app pixels; `s` the zoom. */
+    look({ fx = appW / 2, fy = appH / 2, s = HOME.s, cx = HOME.cx, cy = HOME.cy, rx = 0, ry = 0, rz = 0 }, duration = .7, ease = 'inOut') {
+        // zoomed in, the app's start (left edge; top in portrait) stays clear of the headline, as long as
+        // the point we look at stays on screen
+        if (portrait) {
+            fy = Math.max(Math.min(fy, (cy - 232) / s), fy - (Hh - 110 - cy) / s);
+            fx = Math.min(fx, (cx - 8) / s);
+        }
+        else fx = Math.max(Math.min(fx, (cx - 352) / s), fx - (W - 70 - cx) / s);
+        this.to(this.cam, { fx, fy, s, cx, cy, rx, ry, rz }, duration, ease);
+    },
+
+    /** The headline of a scene: words jump in one after another; the previous one leaves upwards. */
+    headline(text, sub = '') {
+        document.querySelectorAll('.head, .sub').forEach(old => {
+            if (old.dataset.leaving) return;
+            old.dataset.leaving = '1';
+            const at = this.t;
+            this.live = this.live.filter(item => item.element !== old);
+            this.add(old, .25, () => { const p = EASE.in(clamp((this.t - at) / .25)); old.style.transform = `translateY(${-50 * p}px)`; old.style.opacity = 1 - p; });
+        });
+        if (!text) return;
+        const head = make($('heads'), 'head');
+        const box = portrait ? { left: 30, width: W - 60, top: 46, size: 52, align: 'center' } : { left: 34, width: 300, top: 120, size: 48, align: 'left' };
+        Object.assign(head.style, { left: `${box.left}px`, width: `${box.width}px`, top: `${box.top}px`, fontSize: `${box.size}px`, textAlign: box.align });
+        const spans = text.split(' ').map(word => {
+            const span = document.createElement(word.startsWith('*') ? 'em' : 'span');
+            span.textContent = word.replace(/\*/g, '');
+            span.style.display = 'inline-block';
+            head.append(span, ' ');
+            return span;
+        });
+        this.add(head, 1e9, age => spans.forEach((span, i) => {
+            const p = clamp((age - i * .09) / .42);
+            span.style.transform = `translateY(${(1 - EASE.back(p)) * 46}px) rotate(${(1 - EASE.out(p)) * -7}deg)`;
+            span.style.opacity = clamp(p * 2.4);
+        }));
+        const small = make($('heads'), 'sub', sub);
+        const top = box.top + head.offsetHeight + 16;
+        Object.assign(small.style, { left: `${box.left}px`, width: `${box.width}px`, top: `${top}px`, textAlign: box.align });
+        this.add(small, 1e9, age => {
+            const p = EASE.out(clamp((age - .35) / .5));
+            small.style.transform = `translateX(${(1 - p) * -26}px)`;
+            small.style.opacity = p;
+        });
+    },
+
+    /** The desktop with one other program on it. */
+    desktop(kind) {
+        const os = $('os');
+        // the pasted text must not end up behind the sp9ak window; over the film it may sit, clear of the subtitle
+        const box = portrait ? { left: 20, top: 100, width: 500, height: 420 } : { left: 20, top: 80, width: kind === 'film' ? 560 : 515, height: 420 };
+        const windows = {
+            web: `<header>Przeglądarka — Formularz zgłoszenia</header><div class="url">https://przyklad.pl/kontakt</div><div class="form"><h3>Napisz do nas</h3><label>Imię</label><div class="field">Ala</div><label>Temat</label><div class="field">Spotkanie</div><label>Wiadomość</label><div class="field area target"></div><span class="send">Wyślij</span></div>`,
+            writer: `<header>Raport.odt — edytor tekstu</header><div class="menu"><span>Plik</span><span>Edycja</span><span>Widok</span><span>Wstaw</span><span>Format</span><span>Narzędzia</span><span>Pomoc</span></div><div class="tools"><b>B</b><b><i>I</i></b><b><u>U</u></b><b>≡</b><b>•</b><b>12</b><b>A</b></div><div class="paper"><div class="sheet"><h3>Raport tygodniowy</h3><p>Zespół: produkt i wdrożenia.</p><p class="area target"></p></div></div>`,
+            film: `<header>Odtwarzacz wideo — „Ostatni pociąg”</header><div class="film"><svg viewBox="0 0 590 388" preserveAspectRatio="xMidYMid slice"><defs><linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#070b14"/><stop offset=".55" stop-color="#14283a"/><stop offset="1" stop-color="#090d15"/></linearGradient><linearGradient id="pane" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffdca0" stop-opacity=".75"/><stop offset="1" stop-color="#c9772f" stop-opacity=".35"/></linearGradient><linearGradient id="mirror" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#e3a457" stop-opacity=".3"/><stop offset="1" stop-color="#e3a457" stop-opacity="0"/></linearGradient><linearGradient id="beam" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffdca0" stop-opacity=".3"/><stop offset="1" stop-color="#ffdca0" stop-opacity="0"/></linearGradient><radialGradient id="warm"><stop offset="0" stop-color="#ffd9a0"/><stop offset=".55" stop-color="#f0a552" stop-opacity=".55"/><stop offset="1" stop-color="#f0a552" stop-opacity="0"/></radialGradient><radialGradient id="cold"><stop offset="0" stop-color="#bfe4ff"/><stop offset=".55" stop-color="#4f8fc0" stop-opacity=".45"/><stop offset="1" stop-color="#4f8fc0" stop-opacity="0"/></radialGradient><radialGradient id="shade" r=".75"><stop offset=".55" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".75"/></radialGradient></defs><g class="shot"><rect width="590" height="388" fill="url(#sky)"/><circle cx="474" cy="165" r="7" fill="url(#warm)" opacity="0.35"/><circle cx="6" cy="156" r="13" fill="url(#warm)" opacity="0.74"/><circle cx="82" cy="155" r="13" fill="url(#cold)" opacity="0.64"/><circle cx="388" cy="113" r="9" fill="url(#cold)" opacity="0.48"/><circle cx="172" cy="130" r="4" fill="url(#warm)" opacity="0.32"/><circle cx="64" cy="168" r="4" fill="url(#warm)" opacity="0.36"/><circle cx="229" cy="177" r="4" fill="url(#warm)" opacity="0.75"/><circle cx="406" cy="141" r="7" fill="url(#warm)" opacity="0.36"/><circle cx="5" cy="175" r="4" fill="url(#warm)" opacity="0.72"/><circle cx="142" cy="76" r="5" fill="url(#warm)" opacity="0.65"/><circle cx="114" cy="70" r="4" fill="url(#cold)" opacity="0.36"/><circle cx="207" cy="154" r="4" fill="url(#warm)" opacity="0.32"/><circle cx="17" cy="198" r="4" fill="url(#cold)" opacity="0.52"/><circle cx="202" cy="177" r="4" fill="url(#warm)" opacity="0.36"/><circle cx="95" cy="107" r="5" fill="url(#cold)" opacity="0.65"/><circle cx="42" cy="83" r="7" fill="url(#cold)" opacity="0.63"/><circle cx="152" cy="138" r="13" fill="url(#warm)" opacity="0.32"/><circle cx="412" cy="130" r="5" fill="url(#cold)" opacity="0.53"/><circle cx="374" cy="203" r="13" fill="url(#cold)" opacity="0.68"/><circle cx="88" cy="158" r="4" fill="url(#cold)" opacity="0.45"/><circle cx="215" cy="172" r="5" fill="url(#cold)" opacity="0.66"/><circle cx="388" cy="154" r="4" fill="url(#warm)" opacity="0.31"/><circle cx="227" cy="183" r="7" fill="url(#warm)" opacity="0.70"/><circle cx="314" cy="142" r="4" fill="url(#cold)" opacity="0.68"/><circle cx="26" cy="167" r="13" fill="url(#warm)" opacity="0.52"/><circle cx="254" cy="214" r="4" fill="url(#warm)" opacity="0.61"/><circle cx="98" cy="172" r="13" fill="url(#warm)" opacity="0.78"/><circle cx="573" cy="164" r="5" fill="url(#cold)" opacity="0.41"/><circle cx="265" cy="77" r="4" fill="url(#warm)" opacity="0.39"/><circle cx="168" cy="100" r="13" fill="url(#warm)" opacity="0.26"/><circle cx="62" cy="185" r="5" fill="url(#warm)" opacity="0.41"/><circle cx="15" cy="160" r="7" fill="url(#warm)" opacity="0.51"/><circle cx="284" cy="105" r="4" fill="url(#cold)" opacity="0.56"/><circle cx="120" cy="86" r="9" fill="url(#warm)" opacity="0.33"/><g class="train" opacity=".85"><rect x="-600" y="132" width="1900" height="96" fill="#0d141f"/><path d="M-600 140h1900M-600 218h1900" stroke="#2c4256" stroke-width="1.5"/><rect x="-540" y="152" width="62" height="52" rx="6" fill="url(#pane)"/><path d="M-509 152v52M-540 165h62" stroke="#0d141f" stroke-width="3"/><rect x="-450" y="152" width="62" height="52" rx="6" fill="url(#pane)"/><path d="M-419 152v52M-450 165h62" stroke="#0d141f" stroke-width="3"/><path d="M-442 204c0-12 4-17 8-19-6-4-6-18 3-19s11 12 4 18c6 3 10 8 10 20z" fill="#2a1d14" opacity=".75"/><rect x="-360" y="152" width="62" height="52" rx="6" fill="url(#pane)"/><path d="M-329 152v52M-360 165h62" stroke="#0d141f" stroke-width="3"/><rect x="-270" y="152" width="62" height="52" rx="6" fill="url(#pane)"/><path d="M-239 152v52M-270 165h62" stroke="#0d141f" stroke-width="3"/><rect x="-180" y="152" width="62" height="52" rx="6" fill="url(#pane)"/><path d="M-149 152v52M-180 165h62" stroke="#0d141f" stroke-width="3"/><path d="M-172 204c0-12 4-17 8-19-6-4-6-18 3-19s11 12 4 18c6 3 10 8 10 20z" fill="#2a1d14" opacity=".75"/><rect x="-90" y="152" width="62" height="52" rx="6" fill="url(#pane)"/><path d="M-59 152v52M-90 165h62" stroke="#0d141f" stroke-width="3"/><rect x="0" y="152" width="62" height="52" rx="6" fill="url(#pane)"/><path d="M31 152v52M0 165h62" stroke="#0d141f" stroke-width="3"/><rect x="90" y="152" width="62" height="52" rx="6" fill="url(#pane)"/><path d="M121 152v52M90 165h62" stroke="#0d141f" stroke-width="3"/><path d="M98 204c0-12 4-17 8-19-6-4-6-18 3-19s11 12 4 18c6 3 10 8 10 20z" fill="#2a1d14" opacity=".75"/><rect x="180" y="152" width="62" height="52" rx="6" fill="url(#pane)"/><path d="M211 152v52M180 165h62" stroke="#0d141f" stroke-width="3"/><rect x="270" y="152" width="62" height="52" rx="6" fill="url(#pane)"/><path d="M301 152v52M270 165h62" stroke="#0d141f" stroke-width="3"/><rect x="360" y="152" width="62" height="52" rx="6" fill="url(#pane)"/><path d="M391 152v52M360 165h62" stroke="#0d141f" stroke-width="3"/><path d="M368 204c0-12 4-17 8-19-6-4-6-18 3-19s11 12 4 18c6 3 10 8 10 20z" fill="#2a1d14" opacity=".75"/><rect x="450" y="152" width="62" height="52" rx="6" fill="url(#pane)"/><path d="M481 152v52M450 165h62" stroke="#0d141f" stroke-width="3"/><rect x="540" y="152" width="62" height="52" rx="6" fill="url(#pane)"/><path d="M571 152v52M540 165h62" stroke="#0d141f" stroke-width="3"/><rect x="630" y="152" width="62" height="52" rx="6" fill="url(#pane)"/><path d="M661 152v52M630 165h62" stroke="#0d141f" stroke-width="3"/><path d="M638 204c0-12 4-17 8-19-6-4-6-18 3-19s11 12 4 18c6 3 10 8 10 20z" fill="#2a1d14" opacity=".75"/><rect x="720" y="152" width="62" height="52" rx="6" fill="url(#pane)"/><path d="M751 152v52M720 165h62" stroke="#0d141f" stroke-width="3"/><rect x="810" y="152" width="62" height="52" rx="6" fill="url(#pane)"/><path d="M841 152v52M810 165h62" stroke="#0d141f" stroke-width="3"/><rect x="900" y="152" width="62" height="52" rx="6" fill="url(#pane)"/><path d="M931 152v52M900 165h62" stroke="#0d141f" stroke-width="3"/><path d="M908 204c0-12 4-17 8-19-6-4-6-18 3-19s11 12 4 18c6 3 10 8 10 20z" fill="#2a1d14" opacity=".75"/><rect x="990" y="152" width="62" height="52" rx="6" fill="url(#pane)"/><path d="M1021 152v52M990 165h62" stroke="#0d141f" stroke-width="3"/><rect x="1080" y="152" width="62" height="52" rx="6" fill="url(#pane)"/><path d="M1111 152v52M1080 165h62" stroke="#0d141f" stroke-width="3"/><rect x="1170" y="152" width="62" height="52" rx="6" fill="url(#pane)"/><path d="M1201 152v52M1170 165h62" stroke="#0d141f" stroke-width="3"/><path d="M1178 204c0-12 4-17 8-19-6-4-6-18 3-19s11 12 4 18c6 3 10 8 10 20z" fill="#2a1d14" opacity=".75"/></g><rect y="300" width="590" height="88" fill="#080b12"/><g class="wet"><rect x="-534" y="304" width="50" height="62" fill="url(#mirror)"/><rect x="-444" y="304" width="50" height="62" fill="url(#mirror)"/><rect x="-354" y="304" width="50" height="62" fill="url(#mirror)"/><rect x="-264" y="304" width="50" height="62" fill="url(#mirror)"/><rect x="-174" y="304" width="50" height="62" fill="url(#mirror)"/><rect x="-84" y="304" width="50" height="62" fill="url(#mirror)"/><rect x="6" y="304" width="50" height="62" fill="url(#mirror)"/><rect x="96" y="304" width="50" height="62" fill="url(#mirror)"/><rect x="186" y="304" width="50" height="62" fill="url(#mirror)"/><rect x="276" y="304" width="50" height="62" fill="url(#mirror)"/><rect x="366" y="304" width="50" height="62" fill="url(#mirror)"/><rect x="456" y="304" width="50" height="62" fill="url(#mirror)"/><rect x="546" y="304" width="50" height="62" fill="url(#mirror)"/><rect x="636" y="304" width="50" height="62" fill="url(#mirror)"/><rect x="726" y="304" width="50" height="62" fill="url(#mirror)"/><rect x="816" y="304" width="50" height="62" fill="url(#mirror)"/><rect x="906" y="304" width="50" height="62" fill="url(#mirror)"/><rect x="996" y="304" width="50" height="62" fill="url(#mirror)"/><rect x="1086" y="304" width="50" height="62" fill="url(#mirror)"/><rect x="1176" y="304" width="50" height="62" fill="url(#mirror)"/></g><path d="M0 300h590" stroke="#5b86a6" stroke-opacity=".7"/><path d="M0 312h590" stroke="#d8b45a" stroke-opacity=".35" stroke-width="3" stroke-dasharray="26 8"/><path d="M522 62L462 300h130z" fill="url(#beam)"/><path d="M548 300V52q0-10-10-10h-16" fill="none" stroke="#05070c" stroke-width="5"/><ellipse cx="520" cy="58" rx="13" ry="5" fill="#ffe2ad"/><circle cx="520" cy="60" r="26" fill="url(#warm)" opacity=".8"/><g fill="#05070c"><path d="M96 388 C98 330 108 296 140 281 L158 270 C160 258 159 250 155 243 C139 232 131 213 134 192 C137 165 157 150 181 151 C203 152 217 167 218 187 C219 193 216 196 219 201 L229 217 C230 221 226 222 220 223 C221 227 220 229 217 231 C220 234 219 236 215 238 C217 242 216 246 214 249 C212 256 204 257 194 255 L191 270 L209 263 L205 284 C232 298 246 334 250 388 Z"/><path d="M104 388 C106 336 118 303 148 290 L164 281 C166 272 165 265 162 259 C152 262 138 268 122 264 C136 252 134 236 134 219 C133 185 154 167 181 167 C203 168 216 183 216 201 C216 207 214 210 217 214 L225 227 C225 231 222 231 217 232 C218 236 217 238 214 240 C217 243 215 245 212 247 C214 251 213 254 211 257 C208 263 201 264 193 261 L190 279 L204 276 L201 292 C225 306 238 340 241 388 Z" transform="translate(590 0) scale(-1 1)"/></g><g fill="none" stroke-width="2" stroke-linecap="round"><path class="voice" data-who="a" stroke="#ffcf8a" d="M96 388 C98 330 108 296 140 281 L158 270 C160 258 159 250 155 243 C139 232 131 213 134 192 C137 165 157 150 181 151 C203 152 217 167 218 187 C219 193 216 196 219 201 L229 217 C230 221 226 222 220 223 C221 227 220 229 217 231 C220 234 219 236 215 238 C217 242 216 246 214 249 C212 256 204 257 194 255 L191 270 L209 263 L205 284 C232 298 246 334 250 388"/><path class="voice" data-who="b" stroke="#9fd0ff" d="M104 388 C106 336 118 303 148 290 L164 281 C166 272 165 265 162 259 C152 262 138 268 122 264 C136 252 134 236 134 219 C133 185 154 167 181 167 C203 168 216 183 216 201 C216 207 214 210 217 214 L225 227 C225 231 222 231 217 232 C218 236 217 238 214 240 C217 243 215 245 212 247 C214 251 213 254 211 257 C208 263 201 264 193 261 L190 279 L204 276 L201 292 C225 306 238 340 241 388" transform="translate(590 0) scale(-1 1)"/></g><g class="rain" stroke="#cfe3f5" stroke-width="1"><path d="M597 287 l-5 12" opacity="0.15"/><path d="M449 196 l-5 15" opacity="0.15"/><path d="M566 301 l-5 21" opacity="0.18"/><path d="M228 86 l-5 12" opacity="0.20"/><path d="M66 339 l-5 21" opacity="0.09"/><path d="M399 366 l-5 18" opacity="0.20"/><path d="M62 140 l-5 15" opacity="0.09"/><path d="M165 305 l-5 13" opacity="0.09"/><path d="M343 311 l-5 21" opacity="0.17"/><path d="M528 253 l-5 19" opacity="0.09"/><path d="M57 178 l-5 17" opacity="0.10"/><path d="M309 50 l-5 12" opacity="0.17"/><path d="M439 24 l-5 21" opacity="0.11"/><path d="M375 141 l-5 19" opacity="0.25"/><path d="M88 270 l-5 26" opacity="0.15"/><path d="M216 65 l-5 19" opacity="0.24"/><path d="M176 88 l-5 15" opacity="0.10"/><path d="M33 322 l-5 13" opacity="0.09"/><path d="M64 43 l-5 17" opacity="0.10"/><path d="M4 83 l-5 19" opacity="0.21"/><path d="M185 113 l-5 17" opacity="0.25"/><path d="M63 6 l-5 15" opacity="0.08"/><path d="M510 103 l-5 22" opacity="0.12"/><path d="M429 90 l-5 16" opacity="0.27"/><path d="M2 242 l-5 13" opacity="0.18"/><path d="M407 233 l-5 12" opacity="0.26"/><path d="M466 302 l-5 25" opacity="0.14"/><path d="M205 286 l-5 22" opacity="0.09"/><path d="M261 279 l-5 14" opacity="0.14"/><path d="M171 198 l-5 17" opacity="0.24"/><path d="M392 42 l-5 26" opacity="0.08"/><path d="M289 88 l-5 25" opacity="0.10"/><path d="M305 280 l-5 19" opacity="0.13"/><path d="M598 246 l-5 17" opacity="0.18"/><path d="M335 303 l-5 26" opacity="0.25"/><path d="M388 134 l-5 18" opacity="0.12"/><path d="M263 274 l-5 16" opacity="0.17"/><path d="M562 34 l-5 19" opacity="0.17"/><path d="M170 333 l-5 17" opacity="0.16"/><path d="M312 14 l-5 13" opacity="0.11"/><path d="M536 297 l-5 12" opacity="0.12"/><path d="M353 299 l-5 22" opacity="0.26"/><path d="M67 223 l-5 17" opacity="0.27"/><path d="M593 278 l-5 24" opacity="0.27"/><path d="M374 158 l-5 15" opacity="0.22"/><path d="M323 268 l-5 13" opacity="0.08"/><path d="M545 269 l-5 18" opacity="0.17"/><path d="M311 275 l-5 24" opacity="0.25"/><path d="M506 328 l-5 20" opacity="0.10"/><path d="M-17 33 l-5 16" opacity="0.26"/><path d="M190 329 l-5 13" opacity="0.12"/><path d="M302 293 l-5 12" opacity="0.10"/><path d="M316 277 l-5 14" opacity="0.22"/><path d="M501 153 l-5 25" opacity="0.24"/><path d="M393 32 l-5 22" opacity="0.25"/><path d="M378 371 l-5 26" opacity="0.20"/><path d="M118 114 l-5 20" opacity="0.22"/><path d="M347 368 l-5 16" opacity="0.12"/><path d="M374 70 l-5 21" opacity="0.12"/><path d="M162 52 l-5 21" opacity="0.11"/><path d="M293 51 l-5 22" opacity="0.26"/><path d="M265 358 l-5 19" opacity="0.18"/><path d="M417 251 l-5 26" opacity="0.28"/><path d="M75 232 l-5 16" opacity="0.14"/><path d="M509 30 l-5 19" opacity="0.18"/><path d="M217 250 l-5 14" opacity="0.15"/><path d="M335 326 l-5 23" opacity="0.20"/><path d="M538 372 l-5 16" opacity="0.27"/><path d="M6 27 l-5 21" opacity="0.12"/><path d="M78 347 l-5 19" opacity="0.11"/><g transform="translate(0 -388)"><path d="M597 287 l-5 12" opacity="0.15"/><path d="M449 196 l-5 15" opacity="0.15"/><path d="M566 301 l-5 21" opacity="0.18"/><path d="M228 86 l-5 12" opacity="0.20"/><path d="M66 339 l-5 21" opacity="0.09"/><path d="M399 366 l-5 18" opacity="0.20"/><path d="M62 140 l-5 15" opacity="0.09"/><path d="M165 305 l-5 13" opacity="0.09"/><path d="M343 311 l-5 21" opacity="0.17"/><path d="M528 253 l-5 19" opacity="0.09"/><path d="M57 178 l-5 17" opacity="0.10"/><path d="M309 50 l-5 12" opacity="0.17"/><path d="M439 24 l-5 21" opacity="0.11"/><path d="M375 141 l-5 19" opacity="0.25"/><path d="M88 270 l-5 26" opacity="0.15"/><path d="M216 65 l-5 19" opacity="0.24"/><path d="M176 88 l-5 15" opacity="0.10"/><path d="M33 322 l-5 13" opacity="0.09"/><path d="M64 43 l-5 17" opacity="0.10"/><path d="M4 83 l-5 19" opacity="0.21"/><path d="M185 113 l-5 17" opacity="0.25"/><path d="M63 6 l-5 15" opacity="0.08"/><path d="M510 103 l-5 22" opacity="0.12"/><path d="M429 90 l-5 16" opacity="0.27"/><path d="M2 242 l-5 13" opacity="0.18"/><path d="M407 233 l-5 12" opacity="0.26"/><path d="M466 302 l-5 25" opacity="0.14"/><path d="M205 286 l-5 22" opacity="0.09"/><path d="M261 279 l-5 14" opacity="0.14"/><path d="M171 198 l-5 17" opacity="0.24"/><path d="M392 42 l-5 26" opacity="0.08"/><path d="M289 88 l-5 25" opacity="0.10"/><path d="M305 280 l-5 19" opacity="0.13"/><path d="M598 246 l-5 17" opacity="0.18"/><path d="M335 303 l-5 26" opacity="0.25"/><path d="M388 134 l-5 18" opacity="0.12"/><path d="M263 274 l-5 16" opacity="0.17"/><path d="M562 34 l-5 19" opacity="0.17"/><path d="M170 333 l-5 17" opacity="0.16"/><path d="M312 14 l-5 13" opacity="0.11"/><path d="M536 297 l-5 12" opacity="0.12"/><path d="M353 299 l-5 22" opacity="0.26"/><path d="M67 223 l-5 17" opacity="0.27"/><path d="M593 278 l-5 24" opacity="0.27"/><path d="M374 158 l-5 15" opacity="0.22"/><path d="M323 268 l-5 13" opacity="0.08"/><path d="M545 269 l-5 18" opacity="0.17"/><path d="M311 275 l-5 24" opacity="0.25"/><path d="M506 328 l-5 20" opacity="0.10"/><path d="M-17 33 l-5 16" opacity="0.26"/><path d="M190 329 l-5 13" opacity="0.12"/><path d="M302 293 l-5 12" opacity="0.10"/><path d="M316 277 l-5 14" opacity="0.22"/><path d="M501 153 l-5 25" opacity="0.24"/><path d="M393 32 l-5 22" opacity="0.25"/><path d="M378 371 l-5 26" opacity="0.20"/><path d="M118 114 l-5 20" opacity="0.22"/><path d="M347 368 l-5 16" opacity="0.12"/><path d="M374 70 l-5 21" opacity="0.12"/><path d="M162 52 l-5 21" opacity="0.11"/><path d="M293 51 l-5 22" opacity="0.26"/><path d="M265 358 l-5 19" opacity="0.18"/><path d="M417 251 l-5 26" opacity="0.28"/><path d="M75 232 l-5 16" opacity="0.14"/><path d="M509 30 l-5 19" opacity="0.18"/><path d="M217 250 l-5 14" opacity="0.15"/><path d="M335 326 l-5 23" opacity="0.20"/><path d="M538 372 l-5 16" opacity="0.27"/><path d="M6 27 l-5 21" opacity="0.12"/><path d="M78 347 l-5 19" opacity="0.11"/></g></g></g><rect width="590" height="388" fill="url(#shade)"/><rect width="590" height="30" fill="#000"/><rect y="358" width="590" height="30" fill="#000"/></svg><div class="progress"><i></i></div><div class="subtitle"></div></div>`,
+        };
+        this.filmStart = this.t;
+        os.innerHTML = `<div class="win">${windows[kind]}</div><div id="taskbar"><i></i><i></i><i></i><span>12:01</span><i class="on"></i></div>`;
+        const win = os.firstElementChild;
+        Object.assign(win.style, { left: `${box.left}px`, top: `${box.top}px`, width: `${box.width}px`, height: `${box.height}px` });
+    },
+
+    /** Text arriving from the clipboard, lit up for a moment. */
+    paste(text) {
+        const target = document.querySelector('#os .target');
+        target.textContent = '';
+        const span = document.createElement('span');
+        span.textContent = text;
+        target.append(span);
+        const holder = make(target, '');
+        this.add(holder, 1.2, age => { span.style.background = `rgba(255, 210, 122, ${Math.max(0, 1 - age)})`; });
+    },
+
+    subtitle(who, text) {
+        this.talking = who;
+        const line = document.querySelector('#os .subtitle');
+        if (line) line.textContent = text;
+    },
+
+    /** The headline over the desktop: a small banner at the top. */
+    banner(text, sub = '') {
+        this.headline('');
+        document.querySelectorAll('.banner').forEach(old => { this.live = this.live.filter(item => item.element !== old); old.remove(); });
+        if (!text) return;
+        const banner = make($('heads'), 'banner');
+        const title = document.createElement('h2');
+        for (const word of text.split(' ')) {
+            const part = document.createElement(word.startsWith('*') ? 'em' : 'span');
+            part.textContent = word.replace(/\*/g, '');
+            title.append(part, ' ');
+        }
+        const small = document.createElement('p');
+        small.textContent = sub;
+        banner.append(title, small);
+        this.add(banner, 1e9, age => {
+            const p = clamp(age / .45);
+            banner.style.transform = `translateY(${(EASE.back(p) - 1) * 90}px)`;
+            banner.style.opacity = clamp(p * 2);
+        });
+    },
+
+    /** Big keycaps that drop in, are pressed and leave. */
+    keycaps(labels) {
+        this.live = this.live.filter(item => !item.element.classList.contains('key'));
+        $('keys').replaceChildren();
+        const row = labels.map((label, i) => make($('keys'), 'key', label));
+        const widths = row.map(k => k.offsetWidth);
+        const total = widths.reduce((a, b) => a + b, 0) + 12 * (row.length - 1);
+        const onDesktop = this.os.o > .5;
+        const center = portrait ? { x: onDesktop ? 120 : W / 2, y: Hh - 80 } : { x: onDesktop ? 300 : 184, y: onDesktop ? 470 : 420 };
+        let x = center.x - total / 2;
+        row.forEach((key, i) => {
+            const left = x;
+            x += widths[i] + 12;
+            Object.assign(key.style, { left: `${left}px`, top: `${center.y}px` });
+            this.add(key, 1.0, age => {
+                const inn = EASE.back(clamp((age - i * .05) / .2)), press = Math.max(0, 1 - Math.abs(age - .28 - i * .05) / .1), out = EASE.in(clamp((age - .75) / .25));
+                key.style.transform = `translateY(${(1 - inn) * -40 + press * 9 + out * 30}px) scale(${inn * (1 - press * .08)})`;
+                key.style.opacity = clamp(age * 12) * (1 - out);
+                key.style.boxShadow = `0 ${10 - press * 8}px 0 #8b80ad, 0 0 ${18 + press * 40}px hsl(38 100% 65% / ${.25 + press * .75})`;
+            });
+        });
+    },
+
+    /** A ring and a burst of sparks at an app pixel. */
+    burst(x, y) {
+        const rig = $('rig');
+        const ring = make(rig, 'ring');
+        this.add(ring, .5, age => {
+            const r = 8 + EASE.out(age / .5) * 62;
+            Object.assign(ring.style, { left: `${x - r}px`, top: `${y - r}px`, width: `${2 * r}px`, height: `${2 * r}px`, opacity: 1 - age / .5 });
+        });
+        for (let i = 0; i < 16; i++) {
+            const spark = make(rig, 'spark'), angle = (i / 16) * 2 * Math.PI, far = 40 + ((i * 37) % 46);
+            spark.style.background = `hsl(${(i * 47) % 360} 95% 62%)`;
+            this.add(spark, .6, age => {
+                const p = EASE.out(age / .6);
+                Object.assign(spark.style, { left: `${x + Math.cos(angle) * far * p}px`, top: `${y + Math.sin(angle) * far * p + 40 * p * p}px`, opacity: 1 - age / .6, transform: `rotate(${age * 600}deg) scale(${1 - p * .5})` });
+            });
+        }
+    },
+
+    /** A spoken word flying from the speaker towards the text. */
+    word(text, index) {
+        const bubble = make($('words'), 'word', text);
+        const from = portrait ? { x: 30 + ((index * 131) % (W - 180)), y: 236 } : { x: 36 + ((index * 83) % 190), y: 330 + ((index * 41) % 120) };
+        const to = portrait ? { x: W / 2 - 40, y: 330 } : { x: 450, y: 160 };
+        this.add(bubble, .85, age => {
+            const inn = EASE.back(clamp(age / .2)), go = EASE.inOut(clamp((age - .3) / .55));
+            bubble.style.left = `${from.x + (to.x - from.x) * go}px`;
+            bubble.style.top = `${from.y + (to.y - from.y) * go}px`;
+            bubble.style.transform = `scale(${inn * (1 - go * .55)})`;
+            bubble.style.opacity = 1 - EASE.in(clamp((age - .55) / .3));
+        });
+    },
+
+    /** Full-screen title card. */
+    card(title, line, chips = []) {
+        const card = $('card');
+        card.innerHTML = window.WORDMARK;
+        const logo = card.firstElementChild;
+        const letters = [...logo.querySelectorAll('g.l')];
+        const width = portrait ? 430 : 500;
+        logo.setAttribute('width', width);
+        logo.setAttribute('height', width * 120 / logo.viewBox.baseVal.width);
+        const cy = portrait ? 370 : 190;
+        logo.style.left = `${(W - width) / 2}px`;
+        logo.style.top = `${cy - logo.getAttribute('height') / 2}px`;
+        if (!title) logo.remove();
+        const text = make(card, 'sub', line);
+        if (line === 'desi9n.pl') text.innerHTML = window.DESI9N.replace('height="96" width="411"', `viewBox="0 0 411 117" width="190" height="54" style="position: static"`);
+        Object.assign(text.style, { left: '30px', width: `${W - 60}px`, top: `${cy + 105}px`, textAlign: 'center', fontSize: '24px', color: '#fff' });
+        if (!title) Object.assign(text.style, { fontSize: portrait ? '34px' : '40px', fontWeight: 700 });
+        const bars = Array.from({ length: 36 }, (_, i) => { const b = make(card, 'bar'); b.style.left = `${W / 2 - 36 * 7 + i * 14}px`; return b; });
+        const tags = chips.map(label => make(card, 'chip', label));
+        const perRow = portrait ? 2 : 3;
+        tags.forEach((tag, i) => {
+            const row = Math.floor(i / perRow), col = i % perRow, cell = portrait ? 250 : 270;
+            tag.style.left = `${W / 2 + (col - (perRow - 1) / 2) * cell - tag.offsetWidth / 2}px`;
+            // under the line of text, however many lines it wraps to
+            tag.style.top = `${Math.max(cy + 180, text.offsetTop + text.offsetHeight + 28) + row * 50}px`;
+        });
+        const holder = make(card, '');
+        this.add(holder, 1e9, age => {
+            letters.forEach((s, i) => {
+                const p = clamp((age - i * .07) / .5);
+                s.style.transform = `translateY(${(1 - EASE.back(p)) * 70 + Math.sin(age * 5 - i * .7) * 2}px) scale(${.4 + .6 * EASE.back(p)})`;
+                s.style.opacity = clamp(p * 3);
+            });
+            text.style.opacity = EASE.out(clamp((age - .55) / .5));
+            text.style.transform = `translateY(${(1 - EASE.out(clamp((age - .55) / .5))) * 24}px)`;
+            bars.forEach((bar, i) => {
+                const beat = Math.exp(-((this.t % BEAT) / .16));
+                const h = (10 + 52 * Math.abs(Math.sin(i * .55 + age * 6)) * (.45 + beat)) * clamp(age / .6) * (chips.length ? 0 : 1);
+                bar.style.height = `${h}px`;
+                bar.style.top = `${cy + 225 - h / 2}px`;
+            });
+            tags.forEach((tag, i) => {
+                const p = clamp((age - .7 - i * .12) / .4);
+                tag.style.transform = `scale(${EASE.back(p)})`;
+                tag.style.opacity = clamp(p * 2);
+            });
+        });
+    },
+
+    hideCard() {
+        this.live = this.live.filter(item => item.element.parentElement !== $('card'));
+        $('card').replaceChildren();
+    },
+};
+const cursor = document.createElement('div');
+cursor.id = 'cursor';
+cursor.innerHTML = '<svg viewBox="0 0 24 24" width="26" height="26"><path d="M4 2l16 11h-7.5l4 8-3.5 1.6-4-8.2L4 19z" fill="#fff" stroke="#221a35" stroke-width="1.6"/></svg>';
+document.getElementById('rig').append(cursor);
+window.S = S;
+window.HOME = HOME;
+window.APP = { w: appW, h: appH, portrait };
+</script>

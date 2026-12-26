@@ -6,12 +6,24 @@ import { DEFAULT_LANGUAGE } from '../config.js';
 const ERROR_MESSAGES = {
     'not-allowed': 'Brak dostępu do mikrofonu',
     'audio-capture': 'Nie znaleziono mikrofonu',
-    'network': 'Błąd połączenia sieciowego',
+    'network': 'Silnik nie słucha – błąd połączenia',
+    'language-not-supported': 'Ten język nie jest dostępny w tym silniku',
+    'service-not-allowed': 'Przeglądarka nie pozwala na rozpoznawanie mowy',
 };
 // After these the recognizer cannot continue, so the dictation ends.
-const FATAL_ERRORS = ['not-allowed', 'audio-capture'];
+const FATAL_ERRORS = ['not-allowed', 'audio-capture', 'language-not-supported', 'service-not-allowed'];
+// Offline, speech never goes to the cloud: without a device engine for the language there is no dictation.
+const NO_LOCAL_ENGINE = 'Offline: brak rozpoznawania mowy na tym komputerze dla tego języka';
 // How long stop() waits for the engine to report `end` before the dictation is finished without it.
 const STOP_TIMEOUT_MS = 2000;
+// How long start() waits for the engine to report `start`; a mic that hangs would otherwise leave the app looking dead.
+const START_TIMEOUT_MS = 3000;
+// A restarted engine counts as listening again only after it has stayed up this long (it often fails again at once).
+const RECOVER_MS = 1500;
+// Typed right after a dictated word, these take the place of the space dictation left behind it.
+const CLOSING_MARKS = /^[.,;:!?)\n]$/;
+// Logger stand-in when none is given.
+const SILENT_LOG = { info() {}, warn() {}, err() {} };
 
 /**
  * Speech recognition writing into a text field.
@@ -22,6 +34,9 @@ const STOP_TIMEOUT_MS = 2000;
  *  - `stopped`                     dictation ended (also on fatal errors)
  *  - `began`                       once per dictation, when the recognizer first listens
  *  - `ended`    { failed }         once per dictation, when it is over; `failed` if it broke off
+ *  - `unready`                     offline was asked for and the language has no device engine yet
+ *  - `deaf`     { deaf }           the engine is not (or again) really listening; words said meanwhile are lost
+ *  - `interrupted` { error }       the engine broke off mid-dictation (network, ...); speech may be lost until it listens again
  *  - `toast`    { text, ms }       something worth telling the user
  *  - `finished` { text }           final dictated text, once per dictation
  */
@@ -31,6 +46,7 @@ export class Dictation extends Emitter {
     #editor;
     #loudness;
     #recognition;
+    #createRecognition;
     #listening = false;
     #rememberedCaret = 0;
     #networkFailures = 0;
@@ -43,27 +59,45 @@ export class Dictation extends Emitter {
     // stop() was called but the engine has not reported `end` yet; start() would throw until it does
     #stopping = false;
     #stopTimer = null;
+    #startTimer = null;
     // the dictation was finished (`finished` emitted); a late `end` of its engine must not finish it again
     #settled = true;
     // waiting to start the engine again after a network error
     #retryTimer = null;
     #startRequested = false;
-    // Enter was pressed in the middle of a phrase: the line break waits until the phrase is final
-    #pendingBreak = false;
+    // the field and caret as dictation last saw them, to tell what the user changed
+    #knownValue = '';
+    #knownCaret = 0;
+    // results up to this index belong to a phrase the user rewrote by hand
+    #skipThrough = -1;
+    #resultCount = 0;
+    #log;
+    // offline: recognize on the device only, in the languages whose packs are installed
+    #offline = false;
+    #localLanguages = new Set();
+    #deaf = false;
+    #speechEndedAt = null;
+    #recoverTimer = null;
+    // when the engine last reported `start` / `end`, for the logged session length and restart gap
+    #engineStartedAt = null;
+    #engineEndedAt = null;
 
     /**
      * @param editor        text field wrapper (see ui/editor.js)
      * @param createRecognition  returns a SpeechRecognition-like object, or null when unsupported
      * @param loudness      optional { tracker, enabled() }: phrases spoken louder than usual become CAPITALS
+     * @param log           optional logger (info/warn/err): the engine's sessions, gaps and phrases, to trace lost words
      */
-    constructor({ editor, createRecognition, loudness = null }) {
+    constructor({ editor, createRecognition, loudness = null, log = SILENT_LOG }) {
         super();
         this.#editor = editor;
         this.#loudness = loudness;
+        this.#log = log;
+        this.#createRecognition = createRecognition;
         this.#recognition = createRecognition();
         if (this.#recognition) this.#configure();
         editor.on('interact', () => this.rememberCaret());
-        editor.on('input', () => this.#reanchor());
+        editor.on('input', () => this.#onInput());
     }
 
     get supported() {
@@ -78,9 +112,10 @@ export class Dictation extends Emitter {
         return this.span.interim !== '';
     }
 
-    /** End of the words still being recognized, where the caret appears to be; null when there are none. */
+    /** Where the field's caret follows the words still being recognized; null when it does not. */
     get interimEnd() {
-        return this.#listening && this.hasInterim ? this.span.start + this.span.length : null;
+        const { caret } = this.#editor;
+        return this.#listening && this.hasInterim && caret === this.#knownCaret ? caret : null;
     }
 
     /** Called when the user moves the caret, so a later dictation starts there. */
@@ -92,6 +127,39 @@ export class Dictation extends Emitter {
     moveTo(position) {
         this.span.begin(position);
         this.#rememberedCaret = position;
+        this.#knownCaret = position;
+        this.#knownValue = this.#editor.value;
+    }
+
+    /** Offline, nothing said may leave the computer. Switching ends a running dictation. */
+    setOffline(offline) {
+        if (offline === this.#offline) return;
+        this.stop();
+        this.#offline = offline;
+        this.#applyEngineMode();
+    }
+
+    /** Languages the browser can recognize on the device, for the offline mode. */
+    useLocal(languages) {
+        this.#localLanguages = new Set(languages);
+    }
+
+    /**
+     * Picks on-device or cloud recognition; never while the engine runs (Chrome refuses that);
+     * `engineIdle` says the engine has just ended, so it is safe even while dictating.
+     * Returns false when offline was asked for and the engine cannot be kept on the device.
+     */
+    #applyEngineMode(engineIdle = false) {
+        if (!this.#recognition) return false;
+        if (!('processLocally' in this.#recognition)) return !this.#offline;
+        if (!engineIdle && (this.#listening || this.#stopping)) return true;
+        try {
+            this.#recognition.processLocally = this.#offline;
+        } catch (error) {
+            this.#log.warn(`Silnik: nie mogę przełączyć trybu (${error?.message ?? error})`);
+            return !this.#offline;
+        }
+        return true;
     }
 
     setLanguage(language) {
@@ -110,25 +178,74 @@ export class Dictation extends Emitter {
             this.#startRequested = true;
             return;
         }
+        if (!this.#applyEngineMode() || (this.#offline && !this.#localLanguages.has(this.language))) {
+            this.#refuseOffline();
+            return;
+        }
         this.span.begin(resolveStartPosition(this.#editor.caret, this.#rememberedCaret, this.#editor.value.length));
-        this.#pendingBreak = false;
+        this.#knownValue = this.#editor.value;
+        this.#knownCaret = this.#editor.caret;
+        this.#skipThrough = -1;
+        this.#resultCount = 0;
         this.#began = false;
         this.#settled = false;
         this.#listening = true;
         this.#recognition.lang = this.language;
+        this.#status('Uruchamiam mikrofon…', true);
+        this.#log.info(`Dyktowanie: start (${this.language}, ${this.#offline ? 'silnik lokalny' : 'chmura'})`);
+        this.#engineEndedAt = null;
         try {
             this.#recognition.start();
-        } catch {
+            this.#startTimer = setTimeout(() => this.#startStalled(), START_TIMEOUT_MS);
+        } catch (error) {
+            if (error?.name === 'InvalidStateError' && this.#recoverBusyEngine()) return;
             this.#listening = false;
             this.#status('Błąd uruchamiania mikrofonu');
             this.emit('ended', { failed: true });
         }
     }
 
+    #refuseOffline() {
+        this.#log.warn(`${NO_LOCAL_ENGINE} (${this.language})`);
+        this.#status(NO_LOCAL_ENGINE);
+        this.emit('toast', { text: NO_LOCAL_ENGINE, ms: 4000 });
+        this.emit('unready');
+        this.emit('ended', { failed: true });
+    }
+
+    /** The engine accepted start() but never listened: abort it and try again instead of hanging silently. */
+    #startStalled() {
+        this.#startTimer = null;
+        if (this.#listening && !this.#began && this.#retryTimer === null && !this.#recoverBusyEngine()) {
+            this.#restart();
+        }
+    }
+
+    /**
+     * The previous session of the engine has not ended yet (it can take seconds), so start() threw.
+     * Aborting makes it report `end`, and #onEnd restarts it while we are still listening; if it
+     * stays silent, the restart is tried once more. Returns false when the engine cannot abort.
+     */
+    #recoverBusyEngine() {
+        this.#status('Uruchamiam mikrofon…', true);
+        if (typeof this.#recognition.abort !== 'function') return false;
+        try {
+            this.#recognition.abort();
+        } catch {
+            return false;
+        }
+        this.#retryTimer = setTimeout(() => {
+            this.#retryTimer = null;
+            if (this.#listening && !this.#began) this.#restart();
+        }, STOP_TIMEOUT_MS);
+        return true;
+    }
+
     stop() {
         this.#startRequested = false;
         if (!this.#listening) return;
         this.#listening = false;
+        clearTimeout(this.#startTimer);
         if (this.#retryTimer !== null) {
             // the engine already ended and is only waiting to be restarted: nothing will acknowledge stop()
             clearTimeout(this.#retryTimer);
@@ -148,12 +265,29 @@ export class Dictation extends Emitter {
         if (!this.#stopping) return;
         this.#stopping = false;
         this.#settled = true; // the abandoned engine's `end` is ignored from now on
+        this.#replaceEngine();
+        this.#finish();
+    }
+
+    /**
+     * The engine never reported `end` and refuses start() (InvalidStateError): it is wedged, and
+     * only a fresh instance works again. The old one is detached so its late events are ignored.
+     */
+    #replaceEngine() {
+        const old = this.#recognition;
+        for (const name of ['onstart', 'onresult', 'onerror', 'onend', 'onnomatch', 'onspeechstart', 'onspeechend',
+            'onaudiostart', 'onaudioend', 'onsoundstart', 'onsoundend']) old[name] = null;
         try {
-            this.#recognition.abort?.();
+            old.abort?.();
         } catch {
             // nothing left to abort
         }
-        this.#finish();
+        this.#log.warn('Silnik: zawieszony, tworzę nowy');
+        const fresh = this.#createRecognition();
+        if (!fresh) return;
+        this.#recognition = fresh;
+        this.#configure();
+        this.#applyEngineMode(true);
     }
 
     #configure() {
@@ -162,7 +296,15 @@ export class Dictation extends Emitter {
         rec.interimResults = true;
         rec.lang = this.language;
         rec.onstart = () => {
-            this.#status('Słucham…', true);
+            // a new engine session numbers its results from zero
+            this.#skipThrough = -1;
+            this.#resultCount = 0;
+            clearTimeout(this.#startTimer);
+            this.#logEngineStart();
+            if (this.#deaf) {
+                this.#status('Wznawiam nasłuch…', true);
+                this.#recoverTimer = setTimeout(() => this.#setDeaf(false), RECOVER_MS);
+            } else this.#status('Słucham…', true);
             this.emit('started');
             if (!this.#began) {
                 this.#began = true;
@@ -172,6 +314,51 @@ export class Dictation extends Emitter {
         rec.onresult = event => this.#onResult(event);
         rec.onerror = event => this.#onError(event);
         rec.onend = () => this.#onEnd();
+        rec.onnomatch = () => this.#log.warn('Silnik: usłyszał mowę, ale niczego nie rozpoznał (nomatch)');
+        rec.onspeechstart = () => {
+            this.#speechEndedAt = null;
+            this.#log.info('Silnik: wykrył mowę');
+            this.#setDeaf(false);
+        };
+        rec.onspeechend = () => {
+            this.#speechEndedAt = Date.now();
+            this.#log.info('Silnik: koniec mowy');
+        };
+        // whether audio kept flowing while the engine was failing
+        rec.onaudiostart = () => this.#log.info('Silnik: audio start');
+        rec.onaudioend = () => this.#log.info('Silnik: audio koniec');
+        rec.onsoundstart = () => this.#log.info('Silnik: dźwięk');
+        rec.onsoundend = () => this.#log.info('Silnik: koniec dźwięku');
+    }
+
+    #logEngineStart() {
+        const now = Date.now();
+        this.#engineStartedAt = now;
+        if (this.#engineEndedAt === null) {
+            this.#log.info('Silnik: słucha');
+            return;
+        }
+        // words said in this gap never reach the recognizer
+        this.#log.warn(`Silnik: wznowiony po ${now - this.#engineEndedAt} ms przerwy (mowa w tym czasie przepada)`);
+    }
+
+    #logEngineEnd() {
+        const now = Date.now();
+        const lasted = this.#engineStartedAt === null ? '' : ` po ${((now - this.#engineStartedAt) / 1000).toFixed(1)} s`;
+        const cause = this.#listening ? 'sam (wznawiam)' : 'po zatrzymaniu';
+        this.#log.info(`Silnik: koniec sesji${lasted}, ${cause}`);
+        this.#engineStartedAt = null;
+        this.#engineEndedAt = this.#listening ? now : null;
+    }
+
+    /** Marks the engine as not listening (or listening again) and tells the user plainly. */
+    #setDeaf(deaf) {
+        clearTimeout(this.#recoverTimer);
+        this.#recoverTimer = null;
+        if (deaf === this.#deaf) return;
+        this.#deaf = deaf;
+        if (this.#listening) this.#status(deaf ? 'Silnik nie słucha – chwila przerwy, nie mów jeszcze' : 'Słucham…', true);
+        this.emit('deaf', { deaf });
     }
 
     #status(text, active = false) {
@@ -179,71 +366,127 @@ export class Dictation extends Emitter {
     }
 
     #write(final, interim) {
-        const { value, caret } = this.span.apply(this.#editor.value, final, interim);
-        this.#editor.setText(value);
-        this.#editor.setCaret(caret);
+        const { caret, selectionEnd = caret } = this.#editor;
+        const end = this.span.start + this.span.length;
+        const written = this.span.apply(this.#editor.value, final, interim);
+        const grown = written.value.length - this.#editor.value.length;
+        this.#editor.setText(written.value);
+        // a caret the user has moved elsewhere (arrows, a selection) stays where they put it
+        if (caret === this.#knownCaret && selectionEnd === caret) {
+            this.#editor.setCaret(written.caret);
+            this.#knownCaret = written.caret;
+        } else {
+            const shift = position => (position >= end ? position + grown : position);
+            this.#editor.setCaret(shift(caret), shift(selectionEnd));
+        }
+        this.#knownValue = written.value;
     }
 
-    /** The user typed while dictating: the recognizer's text now continues from the caret. */
+    /** The user typed: fit the typed text and the dictated one together. */
+    #onInput() {
+        if (this.#listening && this.span.interim && this.#typedBehindPhrase()) return;
+        this.#attachMark();
+        if (this.#listening) this.#reanchor();
+        this.#knownValue = this.#editor.value;
+        this.#knownCaret = this.#editor.caret;
+    }
+
+    /**
+     * Text typed (or taken back) right behind the unfinished phrase stays behind it, however the
+     * recognizer still rewords the phrase. Returns false for any other edit.
+     */
+    #typedBehindPhrase() {
+        const before = this.#knownValue;
+        const { value, caret } = this.#editor;
+        const end = this.span.start + this.span.length;
+        const grown = value.length - before.length;
+        if (caret !== end + grown) return false;
+        const shown = before.slice(this.span.interimRange[1], end);
+        if (grown > 0 && value.startsWith(before.slice(0, end)) && value.endsWith(before.slice(end))) {
+            this.span.tail = shown + value.slice(end, caret);
+        } else if (grown < 0 && -grown <= shown.length && value === before.slice(0, caret) + before.slice(end)) {
+            // the space put before a dash goes together with the dash
+            const left = shown.slice(0, grown);
+            this.span.tail = /^ +$/.test(left) ? '' : left;
+        } else return false;
+        this.span.length += grown;
+        this.#knownValue = value;
+        this.#knownCaret = caret;
+        this.#write(this.span.final, this.span.interim);
+        return true;
+    }
+
+    /** "word |" + "!" becomes "word!": the space after a dictated word gives way to a closing mark. */
+    #attachMark() {
+        const { value, caret } = this.#editor;
+        const at = caret - 1;
+        if (this.span.interim || at !== this.span.start + this.span.length) return;
+        if (!CLOSING_MARKS.test(value[at] ?? '') || value[at - 1] !== ' ' || !this.span.final.endsWith(' ')) return;
+        if (value.slice(0, at) + value.slice(caret) !== this.#knownValue) return;
+        this.#editor.setText(value.slice(0, at - 1) + value.slice(at));
+        this.#editor.setCaret(at);
+        this.span.final = this.span.final.slice(0, -1);
+        this.span.length -= 1;
+    }
+
+    /** The user typed elsewhere while dictating: the recognizer's text now continues from the caret. */
     #reanchor() {
-        if (!this.#listening) return;
-        if (this.#deferBreak()) return;
-        const caret = this.#dropInterim(this.#editor.caret);
+        const caret = this.span.interim ? this.#releaseInterim() : this.#editor.caret;
         this.#editor.setCaret(caret);
         this.span.begin(caret);
     }
 
     /**
-     * Enter pressed right before the unfinished phrase would split it across two lines. The break
-     * is taken back out of the field and re-applied once the phrase is final. Returns true if so.
-     */
-    #deferBreak() {
-        const interim = this.span.interim.trim();
-        const { value, caret } = this.#editor;
-        if (!interim || value[caret - 1] !== '\n' || !value.slice(caret).trimStart().startsWith(interim)) return false;
-        this.#editor.setText(value.slice(0, caret - 1) + value.slice(caret));
-        this.#editor.setCaret(caret - 1);
-        this.#pendingBreak = true;
-        return true;
-    }
-
-    /** Ends the line of a finished phrase when Enter was pressed while it was still being spoken. */
-    #applyPendingBreak() {
-        if (!this.#pendingBreak || this.span.interim) return;
-        this.#pendingBreak = false;
-        this.span.final = `${this.span.final.trimEnd()}\n`;
-    }
-
-    /**
-     * The unfinished phrase is no longer owned by any span once the user edits, yet the recognizer
-     * will report it again from the new anchor; leaving it in the field would write it twice.
+     * The unfinished phrase is no longer owned by any span once the user edits elsewhere. It is taken
+     * out, since the recognizer will report it again from the new anchor. If the user edited the phrase
+     * itself, their version stays and the recognizer's later versions of it are ignored.
      * Returns the caret, moved back if the phrase stood before it.
      */
-    #dropInterim(caret) {
-        const { start } = this.span;
-        // The field holds the phrase with doubled spaces collapsed (see SpeechSpan.apply), so match it trimmed.
-        const interim = this.span.interim.trim();
-        if (!interim) return caret;
-        const value = this.#editor.value;
-        const at = value.indexOf(interim, start);
-        if (at === -1) return caret;
-        this.#editor.setText(value.slice(0, at) + value.slice(at + interim.length));
-        return at < caret ? caret - interim.length : caret;
+    #releaseInterim() {
+        const [from, to] = this.span.interimRange;
+        const before = this.#knownValue;
+        const { value, caret } = this.#editor;
+        const phrase = before.slice(from, to);
+        // the phrase is still whole, at its old place or pushed along by an edit before it
+        const at = [from, from + value.length - before.length]
+            .find(position => position >= 0 && value.slice(position, position + phrase.length) === phrase
+                && !(caret > position && caret < position + phrase.length));
+        if (at === undefined) {
+            this.#skipThrough = this.#resultCount - 1;
+            this.#log.warn(`Edycja w trakcie frazy: poprawiona ręcznie, zostaje: «${phrase.trim()}»`);
+            return caret;
+        }
+        // the recognizer should report it again; if it does not, this is where it went
+        this.#log.warn(`Edycja w trakcie frazy: zdjęta z pola, czeka na ponowienie: «${phrase.trim()}»`);
+        this.#editor.setText(value.slice(0, at) + value.slice(at + phrase.length));
+        return at < caret ? caret - phrase.length : caret;
     }
 
     #onResult(event) {
         this.#networkFailures = 0;
+        this.#setDeaf(false);
         let finals = '';
         let interim = '';
-        for (let i = event.resultIndex; i < event.results.length; i++) {
+        this.#resultCount = event.results.length;
+        for (let i = Math.max(event.resultIndex, this.#skipThrough + 1); i < event.results.length; i++) {
             const { transcript } = event.results[i][0];
-            if (event.results[i].isFinal) finals += `${this.#shout() ? transcript.toUpperCase() : transcript} `;
-            else interim += transcript;
+            if (event.results[i].isFinal) {
+                finals += `${this.#shout() ? transcript.toUpperCase() : transcript} `;
+                this.#log.info(`Fraza: «${transcript.trim()}»${this.#phraseDetails(event.results[i][0])}`);
+            } else interim += transcript;
         }
         this.span.final += finals;
         this.span.interim = interim;
-        this.#applyPendingBreak();
+        this.span.settle();
         this.#write(this.span.final, interim);
+    }
+
+    /** Confidence, delay after the end of speech and engine kind of a final phrase, to compare engines. */
+    #phraseDetails({ confidence }) {
+        const parts = [this.#offline ? 'lokalny' : 'chmura'];
+        if (typeof confidence === 'number') parts.push(`pewność ${confidence.toFixed(2)}`);
+        if (this.#speechEndedAt !== null) parts.push(`${Date.now() - this.#speechEndedAt} ms po końcu mowy`);
+        return ` [${parts.join(', ')}]`;
     }
 
     /** Closes the phrase for the loudness tracker; true when it should be written in capitals. */
@@ -253,7 +496,16 @@ export class Dictation extends Emitter {
     }
 
     #onError({ error }) {
-        if (error === 'no-speech') return;
+        if (error === 'no-speech') {
+            this.#log.info('Silnik: cisza (no-speech)');
+            return;
+        }
+        this.#log.err(`Silnik: błąd ${error} (przeglądarka ${navigator.onLine === false ? 'offline' : 'online'}, ${this.#offline ? 'lokalny' : 'chmura'}${error === 'network' ? `, ${this.#networkFailures + 1}. z rzędu` : ''})`);
+        // fatal errors end the dictation with their own error cue; the others leave the user talking into a dead engine
+        if (this.#listening && !FATAL_ERRORS.includes(error)) {
+            this.emit('interrupted', { error });
+            this.#setDeaf(true);
+        }
         this.#status(ERROR_MESSAGES[error] ?? `Błąd: ${error}`);
         if (error === 'network') {
             this.#networkError = true;
@@ -272,14 +524,17 @@ export class Dictation extends Emitter {
         this.#stopping = false;
         clearTimeout(this.#stopTimer);
         this.#stopTimer = null;
+        this.#logEngineEnd();
         if (!this.#listening) {
             if (!this.#settled) this.#finish();
             return;
         }
         // Chrome ends the session on its own (silence, network). Freeze what was heard so the
         // restarted engine, which begins from scratch, cannot overwrite it.
+        const unfinished = this.span.interim.trim();
         if (this.span.commitInterim()) {
-            this.#applyPendingBreak();
+            this.#log.warn(`Silnik skończył przed końcem frazy, zapisuję ją taką, jak była: «${unfinished}»`);
+            this.span.settle();
             this.#write(this.span.final, '');
         }
         if (this.#networkError) this.#retryAfterNetworkError();
@@ -297,7 +552,8 @@ export class Dictation extends Emitter {
             this.#finish();
             return;
         }
-        this.#status('Brak połączenia – ponawiam…', true);
+        this.#status('Silnik nie słucha – brak połączenia, ponawiam…', true);
+        this.#log.warn(`Ponawiam po błędzie sieci za ${delay} ms`);
         this.#retryTimer = setTimeout(() => {
             this.#retryTimer = null;
             if (this.#listening) this.#restart();
@@ -305,17 +561,32 @@ export class Dictation extends Emitter {
     }
 
     #restart() {
+        if (!this.#applyEngineMode(true)) {
+            this.stop();
+            return;
+        }
         try {
             this.#recognition.start();
-        } catch {
-            // already running: the engine restarted by itself
+        } catch (error) {
+            // already running: the engine restarted by itself, or it is wedged and needs replacing
+            this.#log.info(`Silnik: start() odrzucony (${error?.name ?? error})`);
+            if (error?.name !== 'InvalidStateError' || !this.#listening) return;
+            this.#replaceEngine();
+            try {
+                this.#recognition.start();
+            } catch (retryError) {
+                this.#log.warn(`Silnik: nowy też odrzucił start() (${retryError?.name ?? retryError})`);
+            }
         }
     }
 
     #finish() {
+        this.#setDeaf(false);
         this.#settled = true;
+        this.#log.info('Dyktowanie: koniec');
+        clearTimeout(this.#startTimer);
         this.span.commitInterim();
-        this.#applyPendingBreak();
+        this.span.settle();
         // nothing was said: a bare start/stop must not leave a space behind
         const { final } = this.span;
         const raw = final === '' || /[ \n]$/.test(final) ? final : `${final} `;

@@ -49,6 +49,14 @@ export class AiAssistant extends Emitter {
         await this.init();
     }
 
+    /** The offline mode: the external provider is not used, on-device Nano still is. */
+    async setOffline(offline) {
+        this.external.block(offline);
+        if (!offline) await this.reconnect();
+        else if (this.nano.state === null) await this.nano.check();
+        this.emit('change');
+    }
+
     /** Called when the connection returns: retry a provider that failed while offline. */
     async reconnect() {
         if (this.external.configured && !this.external.active) await this.external.activate();

@@ -60,11 +60,15 @@ export const QUESTION_LEADS = [
     'nie jestem pewna', 'wątpię', 'nie pamiętam', 'pamiętasz',
 ];
 
+// What the embedded question starts with. "co najmniej", "co tydzień" and the like are not questions.
+export const QUESTION_WORDS = /czy|co(?!\s+(?:najmniej|najwyżej|prawda|więcej|gorsza|do|jakiś|pewien|chwil[aę]|godzin[aęy]|dzień|tydzień|miesiąc|rok|roku)(?![\p{L}\d]))|kto|kogo|komu|czemu|dlaczego|ile/;
+
 // "jak najszybciej" is one adverb phrase, not a clause: no comma before the "jak".
 export const NO_COMMA_BEFORE = /^jak\s+naj/iu;
 
 export const PL = {
     questionLeads: QUESTION_LEADS,
+    questionWords: QUESTION_WORDS,
     noCommaBefore: NO_COMMA_BEFORE,
     spelling: SPELLING,
     stutterWords: STUTTER_WORDS,

@@ -1,6 +1,6 @@
 # sp9ak — aplikacja do dyktowania z korektą AI
 
-Lokalna aplikacja webowa do dyktowania głosowego po polsku. Używa Web Speech API do rozpoznawania mowy oraz **Gemini Nano** (lokalny model AI wbudowany w Chrome Beta) do automatycznej korekty interpunkcji — wszystko działa offline, bez wysyłania danych do chmury.
+Lokalna aplikacja webowa do dyktowania głosowego po polsku i angielsku. Do rozpoznawania mowy używa Web Speech API, a do korekty **Gemini Nano** (lokalny model AI wbudowany w Chrome Beta). Domyślnie mowę rozpoznaje serwer Google; po przełączeniu na tryb **Offline** dźwięk i tekst zostają na komputerze (zob. [Tryby Online i Offline](#tryby-online-i-offline)).
 
 ---
 
@@ -10,6 +10,25 @@ Lokalna aplikacja webowa do dyktowania głosowego po polsku. Używa Web Speech A
 - Python 3.6+
 - Google Chrome Beta 149+
 - Mikrofon
+- Opcjonalnie (X11): `wmctrl`, `xdotool`, `python3-xlib`, `python3-gi`, `gir1.2-gtk-3.0` – ikona w trayu, globalny skrót i ustawienie okna:
+  ```bash
+  sudo apt install wmctrl xdotool python3-xlib python3-gi gir1.2-gtk-3.0
+  ```
+  Bez nich aplikacja działa, a `./sp9ak.sh` przy starcie wypisuje, którego programu brakuje,
+  np. `Uwaga: brak xdotool – bez ikony w trayu i globalnego skrótu (sudo apt install xdotool).`
+
+---
+
+## macOS
+
+`./sp9ak.sh` działa też na macOS. Zainstaluj [Chrome Beta](https://www.google.com/chrome/beta/) w katalogu `Applications`
+(systemowym lub własnym) i Pythona 3, potem uruchom skrypt z Terminala. Różnice względem Linuksa:
+
+- nie ma ikony w zasobniku, globalnego skrótu ani okna „zawsze na wierzchu” (wymagają X11),
+- zamknięcie okna nie kończy programu: zakończ go przez **Cmd+Q**; ponowne `./sp9ak.sh` otwiera okno od nowa,
+- skróty w aplikacji używają klawisza **Ctrl**, nie Cmd.
+
+Kroki poniżej opisują Linuksa. Korekta przez Gemini Nano na macOS nie była sprawdzona.
 
 ---
 
@@ -148,6 +167,12 @@ Po uruchomieniu aplikacja wykonuje automatyczny test Gemini Nano. Obserwuj wska�
 
 Aby zobaczyć szczegółowe logi diagnostyczne: kliknij ikonę **☰** (ustawienia) → **Pokaż logi**.
 
+Logi zapisują też przebieg dyktowania: każdą rozpoznaną frazę, sesje silnika mowy (kiedy Chrome sam kończy
+sesję i po ilu milisekundach wraca — słowa powiedziane w tej przerwie przepadają), ciszę, `nomatch`, błędy
+oraz frazy zdjęte z pola przez pisanie w trakcie dyktowania. Gdy zginie fragment tekstu, porównaj
+w logach, czy wypadł na przerwę silnika, czy silnik w ogóle go nie zwrócił. Logi są tylko w pamięci, więc
+przejrzyj je przed odświeżeniem strony.
+
 ### Co powinno pojawić się w logach przy poprawnym działaniu:
 
 ```
@@ -236,6 +261,7 @@ Przyciski filtrów pozwalają wyświetlić tylko błędy lub tylko zaliczone prz
 ├── web/                  # frontend serwowany przez lokalny serwer (bez bundlera, moduły ES)
 │   ├── index.html
 │   ├── css/              # motywy, układ, kontrolki, panele, modal
+│   ├── fonts/            # czcionka Ubuntu (własna licencja, zob. Licencja)
 │   ├── js/
 │   │   ├── main.js       # składa aplikację z poniższych modułów
 │   │   ├── core/         # czysta logika bez DOM: interpunkcja (punctuation/: pl.js, en.js, shared.js), odcinek mowy, parsowanie korekty, definicje sygnałów dźwiękowych…
@@ -254,6 +280,8 @@ Przyciski filtrów pozwalają wyświetlić tylko błędy lub tylko zaliczone prz
 ```
 
 ---
+
+Osobno od aplikacji: `marketing/` (źródła filmu, zob. [marketing/README.md](marketing/README.md)) i `website/` (landing page w Astro, zob. [website/README.md](website/README.md)).
 
 ## Rozwój i testy
 
@@ -314,7 +342,23 @@ Aplikacja pojawi się w menu systemowym w kategorii **Biuro** (polecenie `sp9ak`
 
 ## WIELKIE LITERY dla głośniejszych fraz
 
-Chip **Aa** na dolnym pasku (domyślnie wyłączony) włącza analizę głośności głosu. Aplikacja uczy się Twojego zwykłego poziomu (po kilku pierwszych frazach), a fraza wypowiedziana wyraźnie głośniej (ok. 1,5× średniej) zostanie zapisana wielkimi literami. Rozpoznawanie działa na całych frazach, nie na pojedynczych słowach.
+Chip **Aa** na dolnym pasku (domyślnie wyłączony) włącza analizę głośności głosu. Aplikacja uczy się Twojego zwykłego poziomu (po kilku pierwszych frazach), a fraza wypowiedziana dużo głośniej (ok. 2× średniej) zostanie zapisana wielkimi literami. Gdy głośniejsza jest druga fraza z rzędu, aplikacja uznaje, że zmienił się Twój zwykły poziom (bliżej mikrofonu, głośniejsze pomieszczenie), i uczy się go od nowa. Rozpoznawanie działa na całych frazach, nie na pojedynczych słowach.
+
+## Szybka zmiana wielkości liter i stylu
+
+Gdy zaznaczysz tekst w dolnym okienku („Tekst po korekcie AI"), przy jego nagłówku, po prawej stronie, pojawiają się maleńkie przyciski.
+Zmieniają tylko zaznaczony fragment, który zostaje zaznaczony, więc można od razu wypróbować kolejny styl:
+`ABC` (WIELKIE), `abc` (małe), `Abc` (normalna wielkość liter: początek każdego zdania; w angielskim także samodzielne „I"),
+`Ab Cd` (każde słowo wielką literą), `a_b` (snake_case), `a-b` (kebab-case), `AbCd` (PascalCase) i `abCd` (camelCase) i `Ab1` (usuwa znaki specjalne: zostają litery łacińskie, także polskie, cyfry i odstępy).
+Wielkość liter uwzględnia wybrany język (PL / EN). Style identyfikatorów usuwają interpunkcję i rozpoznają też słowa
+zapisane już jako camelCase. Zmiana dotyczy dolnego okienka (kopiowanie bierze stąd tekst) i znika, gdy treść górnego
+okienka się zmieni i korekta wyrenderuje się od nowa (`web/js/core/text-case.js`, `web/js/ui/case-bar.js`).
+
+## Gdy silnik mowy nie słucha
+
+Silnik rozpoznawania mowy Chrome działa w chmurze i co jakiś czas zgłasza błąd sieci. Aplikacja wznawia go sama, ale słowa wypowiedziane w przerwie przepadają. Na ten czas pasek statusu pokazuje „Silnik nie słucha…”, fala przygasa i dostaje czerwoną ramkę, a do tego rozbrzmiewa krótki sygnał ostrzegawczy. Silnik uznawany jest za słuchający dopiero, gdy usłyszy mowę albo utrzyma się 1,5 s (często wznowiony pada od razu).
+
+W trybie Offline tych przerw z powodu sieci nie ma (zob. [Tryby Online i Offline](#tryby-online-i-offline)).
 
 ## Sygnały dźwiękowe
 
@@ -327,7 +371,7 @@ Aplikacja odpowiada krótkimi, cichymi sygnałami generowanymi w przeglądarce (
 | Dyktowanie przerwane błędem, błąd AI, nieudany test klucza | dwa niskie tony |
 | Skopiowano, klucz działa, korekta bez uwag, zastosowano korektę, połączenie wróciło | jasny dwudźwięk w górę |
 | Korekta semantyczna znalazła podejrzane słowa | pojedynczy ton |
-| Brak internetu | dwa tony w dół, ciszej |
+| Brak internetu; silnik mowy zgłosił błąd w trakcie dyktowania (np. sieć) i wznawia się | dwa tony w dół, ciszej |
 | Nowa notatka | krótkie arpeggio w górę |
 | Usunięcie sesji, czyszczenie historii lub logów, usunięcie klucza | dwa niskie tony w dół |
 | Włączenie / wyłączenie opcji (✦, Aa, przypięcie, logi, sugestia) | wyższe / niższe tyknięcie |
@@ -352,12 +396,23 @@ i zdejmuje to przypięcie. Pasek korzysta z `wmctrl`; gdy go brak albo na Waylan
 ## Grubsza karetka
 
 Chrome rysuje karetkę w polu tekstowym o szerokości 1 px i CSS nie pozwala jej pogrubić, więc w polu „Oryginał”
-łatwo ją zgubić. Aplikacja ukrywa karetkę przeglądarki i rysuje własną, szerszą (2 px, w kolorze motywu),
-z trójkącikami na górze i na dole, jak w pakietach biurowych. Miga tak jak zwykła, znika przy zaznaczeniu tekstu
+łatwo ją zgubić. Aplikacja ukrywa karetkę przeglądarki i rysuje własną, szerszą i wyższą od linii (3 px, w kolorze komplementarnym do tekstu, z bardzo wyblakłymi krawędziami),
+z trójkącikami na górze i na dole, jak w pakietach biurowych. Domyślnie miga tak: przez 3/4 czasu ma pełną wysokość, a na chwilę zwęża się do środka (w **Motyw i ustawienia** → **Kursor** można wrócić do zwykłego gaśnięcia), znika przy zaznaczeniu tekstu
 i gdy pole traci fokus (`web/js/ui/thick-caret.js`).
 
 Podczas dyktowania karetka stoi na końcu słów, które Chrome jeszcze rozpoznaje. Przy tekście dłuższym niż
 20 000 znaków aplikacja wraca do zwykłej karetki Chrome, bo pomiar spowalniałby pisanie.
+
+## Pisanie w trakcie dyktowania
+
+Można mówić i jednocześnie pisać na klawiaturze (Enter, `!`, `?`, `,`, `.`, `-` i dowolny inny tekst):
+
+- to, co wpiszesz, gdy fraza jest jeszcze rozpoznawana, zostaje **za** nią, także gdy silnik ją potem poprawi lub wydłuży;
+- znak zamykający (`. , ! ? ; : )`) i Enter po gotowej frazie przylegają do ostatniego słowa, bez spacji przed;
+- `-` po słowie jest oddzielany spacją (`kota - i psa`), a po Enterze zaczyna punkt listy (`- mleko`);
+- Backspace cofa to, co właśnie dopisano;
+- poprawiona ręcznie fraza w toku zostaje taka, jak ją poprawisz;
+- po przeniesieniu kursora strzałkami lub myszą i wpisaniu czegoś dyktowanie idzie dalej od tego miejsca.
 
 ## Interpunkcja według języka
 
@@ -376,15 +431,39 @@ Przegląd AI (panel sugestii) szuka dodatkowo pisowni pomylonej na słuch (ó/u,
 
 Nieznany język używa reguł polskich. Nowy język to nowy plik z regułami i wpis w `index.js`.
 
+## Tryby Online i Offline
+
+Przełącznik **Online / Offline** jest na dolnym pasku, obok języka. Wybór jest pamiętany. Domyślnie: Online.
+
+| Co | Online | Offline |
+|---|---|---|
+| Rozpoznawanie mowy | serwer Google (przez Chrome) – **dźwięk wychodzi z komputera** | silnik na komputerze |
+| Zewnętrzne AI (Claude / OpenAI), jeśli skonfigurowane | wysyła tekst do dostawcy | wyłączone |
+| Korekta przez Gemini Nano | na komputerze | na komputerze |
+| Interpunkcja, historia, wielkie litery, fala dźwięku | na komputerze | na komputerze |
+
+Jak działa tryb Offline:
+
+- Silnik mowy dostaje `processLocally = true`. Jeśli przeglądarka tego nie potrafi albo nie ma pakietu dla wybranego języka, **dyktowanie się nie uruchamia** – aplikacja nigdy nie przełącza się po cichu na chmurę.
+- Pakiety językowe (PL, EN) Chrome pobiera jednorazowo z internetu przy pierwszym włączeniu trybu.
+- Silnik lokalny bywa wolniejszy od chmury: frazy przychodzą z opóźnieniem, a po zatrzymaniu potrafi się zawiesić (aplikacja tworzy wtedy nowy). Sprawdź na swoim komputerze; logi (☰ → Pokaż logi) podają rodzaj silnika i opóźnienie każdej frazy.
+- Przełączenie trybu kończy trwające dyktowanie.
+
+W trybie Online Chrome może sam użyć silnika lokalnego, ale nie ma na to gwarancji, więc należy zakładać, że dźwięk idzie do sieci. Przełącznik dotyczy tego, co wysyła aplikacja; nie zmienia ustawień samej przeglądarki.
+
 ## Praca bez internetu / przy słabym łączu
 
 - Aplikacja, interpunkcja (regex), historia i lokalny Gemini Nano działają bez internetu.
-- Rozpoznawanie mowy w Chrome korzysta z chmury: przy błędzie sieci dyktowanie jest ponawiane (1 s, 2 s, 4 s), a potem łagodnie przerywane z zachowaniem tekstu.
+- W trybie Online rozpoznawanie mowy korzysta z chmury: przy błędzie sieci dyktowanie jest ponawiane (po 0,25 s, 0,5 s, 1 s i dalej do 8 s), a potem łagodnie przerywane z zachowaniem tekstu.
 - Zewnętrzne AI (Claude/OpenAI): limit czasu żądania, czytelne komunikaty, automatyczny powrót po odzyskaniu sieci i awaryjne przełączenie na Gemini Nano.
 - Historia sesji ma kopię w `localStorage`, gdy serwer jest niedostępny.
+- Po uruchomieniu appka pokazuje ekran startowy. W **Motyw i ustawienia** → **Start** można włączyć otwieranie z ostatnią notatką (najnowszy wpis historii, ze wznowieniem jako jej kolejna wersja).
+- Jedna notatka to jeden wpis w historii: kolejne zapisy tej samej notatki są jej wersjami. Po prawej stronie wpisu widać licznik wersji (np. `3/5`) i strzałki `‹` `›` do przechodzenia między nimi; kliknięcie wpisu wczytuje wyświetlaną wersję. Ile starszych wersji notatka zachowuje, ustawisz w **Motyw i ustawienia** → **Wersje** (domyślnie 20, najwyżej 100; 0 wyłącza wersje). Po przekroczeniu limitu znika najstarsza.
 
 ## Licencja
 
 MIT, Copyright (c) 2026 desi9n.pl. Szczegóły w pliku [LICENSE](LICENSE).
 
 Jeśli tworzysz fork lub pochodną wersję projektu, musisz zachować informację o autorstwie **desi9n.pl** (nota o prawach autorskich i treść licencji MIT z pliku [LICENSE](LICENSE)) oraz wskazać oryginalne repozytorium. Zmiany w repozytorium przyjmujemy wyłącznie od zespołu; pull requesty i zgłoszenia od osób z zewnątrz są wyłączone.
+
+Licencja MIT nie obejmuje czcionki Ubuntu w `web/fonts/` (Canonical, [Ubuntu Font Licence 1.0](web/fonts/LICENCE.txt)).

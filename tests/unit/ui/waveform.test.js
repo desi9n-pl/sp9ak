@@ -124,4 +124,94 @@ describe('Waveform', () => {
         window.dispatchEvent(new Event('resize'));
         expect($('waveform').width).toBe(800);
     });
+
+    // The recognizer restarts itself all the time and every restart calls start() again.
+    describe('restarts of the recognizer', () => {
+        let contexts;
+
+        beforeEach(() => {
+            contexts = { created: 0, closed: 0 };
+            globalThis.AudioContext = class {
+                constructor() { contexts.created++; }
+                createAnalyser() { return analyser; }
+                createMediaStreamSource() { return { connect: vi.fn() }; }
+                close() { contexts.closed++; return Promise.resolve(); }
+            };
+        });
+
+        it('keeps one microphone stream, one audio context and one drawing loop', async () => {
+            const waveform = new Waveform({ onFrame: vi.fn() });
+            for (let i = 0; i < 5; i++) await waveform.start();
+            expect(navigator.mediaDevices.getUserMedia).toHaveBeenCalledTimes(1);
+            expect(contexts.created).toBe(1);
+            expect(frames).toHaveLength(1);
+        });
+
+        it('opens the microphone once even when start() is called again before it is ready', async () => {
+            const waveform = new Waveform({ onFrame: vi.fn() });
+            await Promise.all([waveform.start(), waveform.start(), waveform.start()]);
+            expect(navigator.mediaDevices.getUserMedia).toHaveBeenCalledTimes(1);
+            expect(contexts.created).toBe(1);
+            expect(frames).toHaveLength(1);
+        });
+
+        it('reports the voice level once per frame, not once per past start', async () => {
+            const onFrame = vi.fn();
+            const waveform = new Waveform({ onFrame });
+            for (let i = 0; i < 4; i++) await waveform.start();
+            onFrame.mockClear();
+            frames.shift()();
+            expect(onFrame).toHaveBeenCalledTimes(1);
+        });
+
+        it('leaves nothing running after stop, however many starts came before', async () => {
+            const waveform = new Waveform({ onFrame: vi.fn() });
+            for (let i = 0; i < 4; i++) await waveform.start();
+            waveform.stop();
+            expect(track.stop).toHaveBeenCalledTimes(1);
+            expect(contexts.closed).toBe(contexts.created);
+            // a frame that was already queued must not schedule the next one
+            while (frames.length) frames.shift()();
+            expect(frames).toHaveLength(0);
+        });
+
+        it('releases a microphone that arrives after stop()', async () => {
+            let grant;
+            navigator.mediaDevices.getUserMedia.mockImplementation(
+                () => new Promise(resolve => { grant = () => resolve({ getTracks: () => [track] }); }),
+            );
+            const waveform = new Waveform({ onFrame: vi.fn() });
+            const starting = waveform.start();
+            waveform.stop();
+            grant();
+            await starting;
+            expect(track.stop).toHaveBeenCalledTimes(1);
+            expect(contexts.created).toBe(0);
+            expect(frames).toHaveLength(0);
+        });
+
+        it('works again after a stop', async () => {
+            const onFrame = vi.fn();
+            const waveform = new Waveform({ onFrame });
+            await waveform.start();
+            waveform.stop();
+            frames.length = 0;
+            await waveform.start();
+            expect(navigator.mediaDevices.getUserMedia).toHaveBeenCalledTimes(2);
+            expect(contexts.created).toBe(2);
+            expect($('waveform').classList.contains('show')).toBe(true);
+            expect(frames).toHaveLength(1);
+            expect(onFrame).toHaveBeenCalledWith(100);
+        });
+
+        it('lets a new start() succeed after the microphone was refused', async () => {
+            navigator.mediaDevices.getUserMedia.mockRejectedValueOnce(new DOMException('denied', 'NotAllowedError'));
+            const waveform = new Waveform({ onFrame: vi.fn() });
+            await waveform.start();
+            waveform.stop();
+            frames.length = 0;
+            await waveform.start();
+            expect(contexts.created).toBe(1);
+        });
+    });
 });

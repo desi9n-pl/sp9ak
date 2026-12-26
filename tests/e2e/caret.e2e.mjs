@@ -39,6 +39,8 @@ async function nativeCaret(page) {
 
 const bar = page => page.evaluate(() => {
     const el = document.querySelector('.thick-caret');
+    // the blink squashes the bar, so measure it at full height
+    el.getAnimations().forEach(animation => animation.cancel());
     const box = el.getBoundingClientRect();
     return { hidden: el.hidden, x: box.left + box.width / 2, top: box.top, bottom: box.bottom, width: box.width };
 });
@@ -122,7 +124,7 @@ try {
         await setText(page, LINES);
         await page.evaluate(() => { const f = document.getElementById('output'); f.scrollTop = f.scrollHeight; });
         await assertAligned(page, 'end of a scrolled text');
-        await page.keyboard.press('Control+Home');
+        await page.keyboard.press(process.platform === 'darwin' ? 'Meta+ArrowUp' : 'Control+Home');
         await assertAligned(page, 'back to the top');
         await page.evaluate(() => { const f = document.getElementById('output'); f.scrollTop = f.scrollHeight; });
         await page.waitForTimeout(100);
@@ -135,13 +137,34 @@ try {
         await ctx.close();
     });
 
+    await check('caret: the squash blink shrinks the bar towards its own middle', async () => {
+        const { page, ctx } = await caretPage();
+        await page.keyboard.type('Ala ma kota');
+        await page.waitForTimeout(100);
+        const { full, squashed } = await page.evaluate(() => {
+            const el = document.querySelector('.thick-caret');
+            const middle = () => { const b = el.getBoundingClientRect(); return { mid: (b.top + b.bottom) / 2, height: b.height }; };
+            const [animation] = el.getAnimations();
+            animation.pause();
+            animation.currentTime = 0;
+            const full = middle();
+            animation.currentTime = 870;
+            return { full, squashed: middle() };
+        });
+        assert.ok(squashed.height < full.height / 4, 'the bar shrinks');
+        assert.ok(Math.abs(squashed.mid - full.mid) <= 1, `middle moved from ${full.mid} to ${squashed.mid}`);
+        await ctx.close();
+    });
+
     await check('caret: triangles at both ends point at the bar, in the caret colour', async () => {
         const { page, ctx } = await caretPage();
         await page.keyboard.type('Ala ma kota');
         await page.waitForTimeout(100);
         const ends = await page.evaluate(() => {
             const el = document.querySelector('.thick-caret');
-            const caret = getComputedStyle(el).backgroundColor;
+            const probe = Object.assign(document.body.appendChild(document.createElement('i')), { style: 'color: var(--caret-bar)' });
+            const caret = getComputedStyle(probe).color;
+            probe.remove();
             const [top, bottom] = ['::before', '::after'].map(pseudo => getComputedStyle(el, pseudo));
             return {
                 top: top.borderTopColor === caret && top.top === '0px' && top.borderBottomWidth === '0px',
@@ -173,7 +196,7 @@ try {
         await page.evaluate(() => { const f = document.getElementById('output'); f.setSelectionRange(f.value.length, f.value.length); });
         await page.waitForTimeout(100);
         const end = await nativeCaret(page);
-        assert.ok(Math.abs(drawn.x - end.x) <= 1.5 && Math.abs(drawn.top - end.top) <= 2,
+        assert.ok(Math.abs(drawn.x - end.x) <= 1.5 && Math.abs(drawn.top - end.top) <= 4,
             `interim: bar x=${drawn.x} y=${drawn.top}, end of the text x=${end.x} y=${end.top}`);
         await page.evaluate(() => window.__say('to jest wynik ostateczny i dość długi, żeby zawinąć się w polu tekstowym'));
         await assertAligned(page, 'final result');

@@ -27,6 +27,10 @@ export class Waveform {
     #stream = null;
     #frame = null;
     #lastDraw = 0;
+    // start() was called and stop() was not; a frame still queued after stop() must not carry on
+    #active = false;
+    // the microphone is being requested
+    #opening = null;
 
     constructor({ onFrame }) {
         this.onFrame = onFrame;
@@ -36,22 +40,41 @@ export class Waveform {
         window.addEventListener('resize', () => this.#resize());
     }
 
+    /**
+     * Safe to call again while running: the recognizer restarts itself all the time and every
+     * restart lands here, so a second call must not open another microphone or drawing loop.
+     */
     async start() {
+        this.#active = true;
         this.canvas.classList.add('show');
         this.#resize();
+        if (!this.#stream && !this.#opening) this.#opening = this.#open();
+        await this.#opening;
+        if (this.#active && this.#frame === null) this.#draw();
+    }
+
+    async #open() {
         try {
-            this.#stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
+            const stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
+            if (!this.#active) {
+                // stop() came while the microphone was being granted
+                stream.getTracks().forEach(track => track.stop());
+                return;
+            }
+            this.#stream = stream;
             this.#audio = new AudioContext();
             this.#analyser = this.#audio.createAnalyser();
             this.#analyser.fftSize = FFT_SIZE;
-            this.#audio.createMediaStreamSource(this.#stream).connect(this.#analyser);
+            this.#audio.createMediaStreamSource(stream).connect(this.#analyser);
         } catch {
             // no microphone access: the canvas stays blank and dictation itself reports the error
+        } finally {
+            this.#opening = null;
         }
-        this.#draw();
     }
 
     stop() {
+        this.#active = false;
         cancelAnimationFrame(this.#frame);
         this.#frame = null;
         this.#audio?.close().catch(() => {});
@@ -67,6 +90,10 @@ export class Waveform {
     }
 
     #draw = () => {
+        if (!this.#active) {
+            this.#frame = null;
+            return;
+        }
         this.#frame = requestAnimationFrame(this.#draw);
         const now = performance.now();
         const sampleOnly = this.reducedMotion?.matches && now - this.#lastDraw < REDUCED_MOTION_REDRAW_MS;

@@ -58,11 +58,77 @@ beforeEach(() => {
     recognition = new FakeRecognition();
     dictation = new Dictation({ editor, createRecognition: () => recognition });
     events = {};
-    ['status', 'started', 'stopped', 'toast', 'finished', 'began', 'ended'].forEach(record);
+    ['status', 'started', 'stopped', 'toast', 'finished', 'began', 'ended', 'interrupted', 'deaf'].forEach(record);
 });
-afterEach(() => vi.useRealTimers());
+afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+});
 
 const lastStatus = () => events.status.at(-1);
+
+describe('offline mode', () => {
+    beforeEach(() => { recognition.processLocally = false; });
+
+    it('recognizes in the cloud online, and on the device offline', () => {
+        dictation.useLocal(['pl-PL']);
+        dictation.start();
+        expect(recognition.processLocally).toBe(false);
+        dictation.stop();
+        recognition.end();
+        dictation.setOffline(true);
+        dictation.start();
+        expect(recognition.processLocally).toBe(true);
+    });
+
+    it('does not start, and never uses the cloud, for a language without a device engine', () => {
+        record('unready');
+        dictation.setOffline(true);
+        dictation.useLocal(['pl-PL']);
+        dictation.setLanguage('en-US');
+        dictation.start();
+        expect(recognition.starts).toBe(0);
+        expect(dictation.listening).toBe(false);
+        expect(lastStatus().text).toContain('Offline');
+        expect(events.unready).toHaveLength(1);
+    });
+
+    it('does not start on a browser that cannot recognize on the device', () => {
+        delete recognition.processLocally;
+        dictation.setOffline(true);
+        dictation.useLocal(['pl-PL']);
+        dictation.start();
+        expect(recognition.starts).toBe(0);
+    });
+
+    it('does not start when the engine refuses to stay on the device', () => {
+        Object.defineProperty(recognition, 'processLocally', { set() { throw new Error('busy'); }, get: () => false, configurable: true });
+        dictation.useLocal(['pl-PL']);
+        dictation.setOffline(true);
+        dictation.start();
+        expect(recognition.starts).toBe(0);
+    });
+
+    it('ends the dictation, without falling back, when the device engine rejects the language', () => {
+        dictation.setOffline(true);
+        dictation.useLocal(['pl-PL']);
+        dictation.start();
+        recognition.fail('language-not-supported');
+        recognition.end();
+        vi.advanceTimersByTime(10_000);
+        expect(dictation.listening).toBe(false);
+        expect(recognition.processLocally).toBe(true);
+        expect(recognition.starts).toBe(1);
+    });
+
+    it('stops a running dictation when the mode is switched', () => {
+        dictation.start();
+        dictation.setOffline(true);
+        expect(dictation.listening).toBe(false);
+        recognition.end();
+        expect(recognition.starts).toBe(1);
+    });
+});
 
 describe('support', () => {
     it('reports missing browser support and ignores commands', () => {
@@ -109,14 +175,14 @@ describe('writing speech into the field', () => {
         expect(dictation.hasInterim).toBe(true);
     });
 
-    it('reports where the words still being recognized end, while the caret stays before them', () => {
+    it('reports where the words still being recognized end, where the caret follows them', () => {
         editor.value = 'Start  koniec';
         editor.caret = 6;
         dictation.start();
         expect(dictation.interimEnd).toBe(null);
         recognition.results(['gotowe', true], ['w toku', false]);
         expect(editor.value).toBe('Start gotowe w toku koniec');
-        expect(editor.caret).toBe(13);
+        expect(editor.caret).toBe(19);
         expect(dictation.interimEnd).toBe(19);
         recognition.say('gotowe w toku');
         expect(dictation.interimEnd).toBe(null);
@@ -137,7 +203,7 @@ describe('writing speech into the field', () => {
         editor.caret = null;
         dictation.start();
         recognition.say('x');
-        expect(editor.value).toBe('ax bc');
+        expect(editor.value).toBe('a x bc');
     });
 
     it('continues from the caret after the user types while dictating', () => {
@@ -152,53 +218,154 @@ describe('writing speech into the field', () => {
         dictation.start();
         recognition.say('raz');
         recognition.say('dwa', false);
-        editor.type('\n', 'raz '.length);
-        expect(editor.value).toBe('raz dwa');
-        recognition.say('dwa');
+        editor.type('\n');
         expect(editor.value).toBe('raz dwa\n');
-    });
-
-    it('does not split "przygotować się porządnie na TC marketingowe" when Enter is pressed mid-phrase', () => {
-        dictation.start();
-        recognition.say('przygotować się porządnie na', false);
-        editor.type('\n', 0);
-        recognition.say('przygotować się porządnie na TC marketingowe');
-        expect(editor.value).toBe('przygotować się porządnie na TC marketingowe\n');
-        recognition.say('następna linia');
-        expect(editor.value).toBe('przygotować się porządnie na TC marketingowe\nnastępna linia ');
+        recognition.say('dwa trzy');
+        expect(editor.value).toBe('raz dwa trzy\n');
+        recognition.say(' następna linia');
+        expect(editor.value).toBe('raz dwa trzy\nnastępna linia ');
     });
 
     it('applies the line break when dictation stops before the phrase became final', () => {
         dictation.start();
         recognition.say('raz');
         recognition.say('dwa', false);
-        editor.type('\n', 'raz '.length);
+        editor.type('\n');
         dictation.stop();
         recognition.end();
         expect(editor.value).toBe('raz dwa\n');
     });
 
-    it('drops the unfinished phrase even when Chrome gave it a leading space', () => {
+    it('applies the typed tail when the engine ends on its own mid-phrase', () => {
         dictation.start();
-        recognition.say('na');
-        recognition.say(' TC marketingowe', false);
-        editor.type('\n', 'na '.length);
-        recognition.say(' TC marketingowe');
-        expect(editor.value.match(/TC marketingowe/g)).toHaveLength(1);
+        recognition.say('ala ma', false);
+        editor.type('!');
+        recognition.end();
+        recognition.say('i psa');
+        expect(editor.value).toBe('ala ma! i psa ');
+    });
+
+    it.each([
+        ['!', 'ala ma kota! i psa '],
+        ['?', 'ala ma kota? i psa '],
+        [',', 'ala ma kota, i psa '],
+        ['.', 'ala ma kota. i psa '],
+        ['-', 'ala ma kota - i psa '],
+        ['\n', 'ala ma kota\ni psa '],
+    ])('puts %j typed during a phrase behind the phrase', (key, result) => {
+        dictation.start();
+        recognition.say('ala ma', false);
+        editor.type(key);
+        recognition.say('ala ma kota', false);
+        recognition.say('ala ma kota');
+        recognition.say(' i psa');
+        expect(editor.value).toBe(result);
+        expect(editor.caret).toBe(result.length);
+    });
+
+    it.each([
+        ['!', 'ala ma kota! i psa '],
+        ['?', 'ala ma kota? i psa '],
+        [',', 'ala ma kota, i psa '],
+        ['-', 'ala ma kota - i psa '],
+        ['\n', 'ala ma kota\ni psa '],
+    ])('puts %j typed after a phrase right behind it', (key, result) => {
+        dictation.start();
+        recognition.say('ala ma kota');
+        editor.type(key);
+        recognition.say(' i psa');
+        expect(editor.value).toBe(result);
+    });
+
+    it('gives the space to a closing mark typed after dictation stopped', () => {
+        dictation.start();
+        recognition.say('koniec');
+        dictation.stop();
+        recognition.end();
+        editor.type('!');
+        expect(editor.value).toBe('koniec!');
+    });
+
+    it('starts a list item after Enter and a dash, both typed during a phrase', () => {
+        dictation.start();
+        recognition.say('zakupy', false);
+        editor.type('\n');
+        editor.type('-');
+        recognition.say('zakupy');
+        recognition.say(' mleko');
+        expect(editor.value).toBe('zakupy\n- mleko ');
+    });
+
+    it('takes back a typed mark with Backspace while the phrase is unfinished', () => {
+        dictation.start();
+        recognition.say('ala ma', false);
+        editor.type('-');
+        editor.value = editor.value.slice(0, -1);
+        editor.caret -= 1;
+        editor.emit('input');
+        editor.type('?');
+        recognition.say('ala ma kota');
+        expect(editor.value).toBe('ala ma kota? ');
+    });
+
+    it('leaves a phrase the user corrected by hand, and writes what comes after it', () => {
+        dictation.start();
+        recognition.say('ala ma kora', false);
+        editor.value = 'ala ma kor';
+        editor.caret = editor.value.length;
+        editor.emit('input');
+        recognition.say('ala ma kora');
+        expect(editor.value).toBe('ala ma kor');
+        recognition.results(['ala ma kora', true], [' i psa', true]);
+        expect(editor.value).toBe('ala ma kor i psa ');
+    });
+
+    it('leaves the caret where the user moved it while the recognizer goes on', () => {
+        editor.value = 'tekst ';
+        editor.caret = 6;
+        dictation.start();
+        recognition.say('ala', false);
+        editor.caret = 2;
+        recognition.say('ala ma', false);
+        expect(editor.caret).toBe(2);
+        expect(dictation.interimEnd).toBe(null);
+        editor.type('x');
+        recognition.say('ala ma');
+        expect(editor.value).toBe('tex ala ma kst ');
     });
 
     it('writes each dictated sentence once across several Enter presses', () => {
         dictation.start();
         recognition.say('pierwsze');
         recognition.say(' drugie zdanie', false);
-        editor.type('\n', editor.value.length - ' drugie zdanie'.length);
+        editor.type('\n');
         recognition.say(' drugie zdanie');
         recognition.say(' trzecie', false);
-        editor.type('\n', editor.caret);
+        editor.type('\n');
         recognition.say(' trzecie');
-        expect(editor.value.match(/drugie zdanie/g)).toHaveLength(1);
-        expect(editor.value.match(/trzecie/g)).toHaveLength(1);
-        expect(editor.value.match(/pierwsze/g)).toHaveLength(1);
+        expect(editor.value).toBe('pierwsze drugie zdanie\ntrzecie\n');
+    });
+
+    it('keeps the caret behind the unfinished phrase after phrases Chrome gave a leading space', () => {
+        dictation.start();
+        recognition.say('raz');
+        recognition.say(' dwa');
+        recognition.say(' trzy');
+        recognition.say(' cztery', false);
+        expect(editor.value).toBe('raz dwa trzy cztery');
+        expect(editor.caret).toBe('raz dwa trzy cztery'.length);
+    });
+
+    it('writes the unfinished phrase once when any key is typed after several phrases', () => {
+        dictation.start();
+        recognition.say('raz');
+        recognition.say(' dwa');
+        recognition.say(' trzy');
+        recognition.say(' cztery pięć', false);
+        editor.type('x');
+        recognition.say(' cztery pięć');
+        expect(editor.value.match(/cztery/g)).toHaveLength(1);
+        expect(editor.value.match(/pięć/g)).toHaveLength(1);
     });
 
     it('keeps the final text when Enter comes with no unfinished phrase', () => {
@@ -206,14 +373,14 @@ describe('writing speech into the field', () => {
         recognition.say('raz');
         editor.type('\n');
         recognition.say('dwa');
-        expect(editor.value).toBe('raz \ndwa ');
+        expect(editor.value).toBe('raz\ndwa ');
     });
 
     it('does not follow typing when not dictating', () => {
         editor.type('tekst');
         dictation.start();
         recognition.say('x');
-        expect(editor.value).toBe('tekstx ');
+        expect(editor.value).toBe('tekst x ');
     });
 
     it('notifies listeners of the text change', () => {
@@ -288,10 +455,42 @@ describe('lifecycle', () => {
     });
 
     it('reports a recognizer that refuses to start', () => {
-        recognition.start = () => { throw new DOMException('busy', 'InvalidStateError'); };
+        recognition.start = () => { throw new Error('boom'); };
         dictation.start();
         expect(dictation.listening).toBe(false);
         expect(lastStatus().text).toBe('Błąd uruchamiania mikrofonu');
+    });
+
+    it('aborts a session that is still ending and starts again instead of failing', () => {
+        recognition.running = true; // a previous session has not reported `end` yet
+        dictation.start();
+        expect(recognition.starts).toBe(1);
+        expect(dictation.listening).toBe(true);
+        expect(lastStatus().text).toBe('Słucham…');
+    });
+
+    it('shows at once that the microphone is starting', () => {
+        recognition.onstart = null; // the engine is slow to report `start`
+        dictation.start();
+        expect(lastStatus().text).toBe('Uruchamiam mikrofon…');
+    });
+
+    it('aborts and starts again when the engine never reports `start`', () => {
+        const onstart = recognition.onstart;
+        recognition.onstart = null; // accepts start() but hangs
+        dictation.start();
+        expect(recognition.starts).toBe(1);
+        recognition.onstart = onstart;
+        vi.advanceTimersByTime(3000);
+        expect(recognition.starts).toBe(2);
+        expect(dictation.listening).toBe(true);
+        expect(lastStatus().text).toBe('Słucham…');
+    });
+
+    it('does not interfere once the engine has started', () => {
+        dictation.start();
+        vi.advanceTimersByTime(10_000);
+        expect(recognition.starts).toBe(1);
     });
 
     it('finishes after the engine acknowledges stop', () => {
@@ -354,6 +553,37 @@ describe('the engine ending by itself', () => {
         recognition.start = () => { recognition.start = start; throw new DOMException('x', 'InvalidStateError'); };
         expect(() => recognition.end()).not.toThrow();
         expect(dictation.listening).toBe(true);
+    });
+});
+
+describe('a wedged engine', () => {
+    it('is replaced by a fresh one when it never ends after stop()', () => {
+        const wedged = new FakeRecognition();
+        wedged.abort = () => {}; // never reports `end`
+        const fresh = new FakeRecognition();
+        const engines = [wedged, fresh];
+        const d = new Dictation({ editor, createRecognition: () => engines.shift() });
+        d.start();
+        d.stop();
+        vi.advanceTimersByTime(2000);
+        d.start();
+        expect(fresh.starts).toBe(1);
+        expect(d.listening).toBe(true);
+        wedged.onresult?.({ resultIndex: 0, results: [] }); // detached: no crash, no effect
+        expect(wedged.onend).toBeNull();
+    });
+
+    it('is replaced when a restart is refused with InvalidStateError', () => {
+        const wedged = new FakeRecognition();
+        wedged.running = true; // thinks it still runs, so start() throws
+        const fresh = new FakeRecognition();
+        const engines = [wedged, fresh];
+        const d = new Dictation({ editor, createRecognition: () => engines.shift() });
+        wedged.abort = () => {};
+        d.start();
+        vi.advanceTimersByTime(2000);
+        expect(fresh.starts).toBe(1);
+        expect(d.listening).toBe(true);
     });
 });
 
@@ -421,16 +651,59 @@ describe('network trouble', () => {
         recognition.end();
     }
 
+    it('signals the interruption so a dead engine is not mistaken for silence', () => {
+        dictation.start();
+        recognition.fail('network');
+        expect(events.interrupted).toEqual([{ error: 'network' }]);
+    });
+
+    it('does not signal plain silence or a fatal error as an interruption', () => {
+        dictation.start();
+        recognition.fail('no-speech');
+        recognition.fail('not-allowed');
+        expect(events.interrupted).toEqual([]);
+    });
+
+    it('says the engine is deaf until the restarted one has stayed up', () => {
+        dictation.start();
+        recognition.fail('network');
+        expect(events.deaf).toEqual([{ deaf: true }]);
+        expect(lastStatus().text).toContain('nie słucha');
+        recognition.end();
+        vi.advanceTimersByTime(250);
+        // listening again, but not yet trusted: it often fails at once
+        expect(lastStatus().text).toBe('Wznawiam nasłuch…');
+        expect(events.deaf).toHaveLength(1);
+        vi.advanceTimersByTime(1500);
+        expect(events.deaf.at(-1)).toEqual({ deaf: false });
+        expect(lastStatus().text).toBe('Słucham…');
+    });
+
+    it('trusts the engine again as soon as it hears speech', () => {
+        dictation.start();
+        failNetwork();
+        vi.advanceTimersByTime(250);
+        recognition.say('słyszę');
+        expect(events.deaf.at(-1)).toEqual({ deaf: false });
+    });
+
+    it('is not deaf after a failed restart that never listened', () => {
+        dictation.start();
+        failNetwork();
+        dictation.stop();
+        expect(events.deaf.at(-1)).toEqual({ deaf: false });
+    });
+
     it('retries after a growing delay and tells the user', () => {
         dictation.start();
         failNetwork();
         expect(events.toast[0].text).toContain('internetu');
-        expect(lastStatus()).toEqual({ text: 'Brak połączenia – ponawiam…', active: true });
+        expect(lastStatus()).toEqual({ text: 'Silnik nie słucha – brak połączenia, ponawiam…', active: true });
         expect(recognition.starts).toBe(1);
-        vi.advanceTimersByTime(1000);
+        vi.advanceTimersByTime(250);
         expect(recognition.starts).toBe(2);
         failNetwork();
-        vi.advanceTimersByTime(1999);
+        vi.advanceTimersByTime(499);
         expect(recognition.starts).toBe(2);
         vi.advanceTimersByTime(1);
         expect(recognition.starts).toBe(3);
@@ -439,7 +712,7 @@ describe('network trouble', () => {
     it('gives up after repeated failures and keeps the text', () => {
         dictation.start();
         recognition.say('zachowane');
-        for (let i = 0; i < 5; i++) {
+        for (let i = 0; i < 7; i++) {
             failNetwork();
             vi.advanceTimersByTime(10_000);
         }
@@ -506,7 +779,7 @@ describe('began and ended (one pair per dictation, for the sound cues)', () => {
 
     it('end as failed when the network keeps failing', () => {
         dictation.start();
-        for (let i = 0; i < 5; i++) {
+        for (let i = 0; i < 7; i++) {
             recognition.fail('network');
             recognition.end();
             vi.advanceTimersByTime(10_000);
@@ -694,5 +967,115 @@ describe('stopping survives random event orders', () => {
         expect(events.ended.length).toBe(events.began.length);
         expect(events.finished.length).toBe(events.began.length);
         vi.restoreAllMocks();
+    });
+});
+
+describe('diagnostic log (to trace lost words)', () => {
+    let log;
+    const lines = () => log.entries.map(([level, message]) => `${level}: ${message}`);
+
+    beforeEach(() => {
+        log = { entries: [] };
+        for (const level of ['info', 'warn', 'err']) log[level] = message => log.entries.push([level, message]);
+        dictation = new Dictation({ editor, createRecognition: () => recognition, log });
+    });
+
+    it('logs phrases, the engine ending on its own and the gap before it listens again', () => {
+        dictation.start();
+        recognition.say('dzień dobry');
+        vi.advanceTimersByTime(5000);
+        recognition.end(); // Chrome ends the session after silence; the restart is immediate here
+        expect(lines()).toEqual([
+            'info: Dyktowanie: start (pl-PL, chmura)',
+            'info: Silnik: słucha',
+            'info: Fraza: «dzień dobry» [chmura]',
+            'info: Silnik: koniec sesji po 5.0 s, sam (wznawiam)',
+            'warn: Silnik: wznowiony po 0 ms przerwy (mowa w tym czasie przepada)',
+        ]);
+    });
+
+    it('logs an unfinished phrase frozen when the engine ends mid-phrase', () => {
+        dictation.start();
+        recognition.say('ala ma', false);
+        recognition.end();
+        expect(lines()).toContain('warn: Silnik skończył przed końcem frazy, zapisuję ją taką, jak była: «ala ma»');
+    });
+
+    it('logs errors, silence, nomatch and an unfinished phrase taken out by typing', () => {
+        dictation.start();
+        recognition.fail('no-speech');
+        recognition.onnomatch();
+        recognition.say('raz dwa', false);
+        editor.type('x', 0);
+        recognition.fail('network');
+        expect(lines()).toEqual(expect.arrayContaining([
+            'info: Silnik: cisza (no-speech)',
+            'warn: Silnik: usłyszał mowę, ale niczego nie rozpoznał (nomatch)',
+            'warn: Edycja w trakcie frazy: zdjęta z pola, czeka na ponowienie: «raz dwa»',
+            'err: Silnik: błąd network (przeglądarka online, chmura, 1. z rzędu)',
+        ]));
+    });
+
+    it('marks the end of a stopped dictation as such', () => {
+        dictation.start();
+        dictation.stop();
+        recognition.end();
+        expect(lines().slice(-2)).toEqual(['info: Silnik: koniec sesji po 0.0 s, po zatrzymaniu', 'info: Dyktowanie: koniec']);
+    });
+});
+
+/** Speech and typing interleaved at random: every word and every typed mark must appear once, in order. */
+describe('typing while dictating, in random order', () => {
+    const MARKS = ['!', '?', ',', '.', '-', '\n'];
+
+    function rng(seed) {
+        let s = seed;
+        return () => {
+            s = (s * 1664525 + 1013904223) % 4294967296;
+            return s / 4294967296;
+        };
+    }
+
+    it.each(Array.from({ length: 300 }, (_, i) => i + 1))('seed %i', seed => {
+        const random = rng(seed);
+        const pick = count => Math.floor(random() * count);
+        const results = [];
+        const said = [];
+        const typed = [];
+        let words = 0;
+        dictation.start();
+        const report = index => recognition.onresult({ resultIndex: index, results });
+        for (let phrase = 0; phrase < 6; phrase++) {
+            const lead = phrase ? ' ' : '';
+            const parts = [];
+            const index = results.length;
+            results.push(null);
+            const length = 1 + pick(4);
+            for (let i = 0; i < length; i++) {
+                parts.push(`s${words}`);
+                said.push(`s${words++}`);
+                results[index] = Object.assign([{ transcript: lead + parts.join(' ') }], { isFinal: false });
+                report(index);
+                if (random() < 0.3) {
+                    const mark = MARKS[pick(MARKS.length)];
+                    typed.push(mark);
+                    editor.type(mark);
+                }
+            }
+            results[index] = Object.assign([{ transcript: lead + parts.join(' ') }], { isFinal: true });
+            report(index);
+            if (random() < 0.3) {
+                const mark = MARKS[pick(MARKS.length)];
+                typed.push(mark);
+                editor.type(mark);
+            }
+        }
+        dictation.stop();
+        recognition.end();
+
+        expect(editor.value.match(/s\d+/g)).toEqual(said);
+        expect(editor.value.match(/[!?,.\n-]/g) ?? []).toEqual(typed);
+        // no space in front of a closing mark, no doubled spaces, no word glued to the previous one
+        expect(editor.value).not.toMatch(/ [!?,.\n]| {2}|\n |[!?,.]s/);
     });
 });

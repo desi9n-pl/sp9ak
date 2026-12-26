@@ -12,6 +12,7 @@ import { SoundPlayer } from './services/sound.js';
 import { Storage } from './services/storage.js';
 import { AiStatusView } from './ui/ai-status-view.js';
 import { CopyButton } from './ui/copy-button.js';
+import { CaseBar } from './ui/case-bar.js';
 import { CorrectedPane } from './ui/corrected-pane.js';
 import { watchConnectivity } from './ui/connectivity.js';
 import { DictationButton } from './ui/dictation-button.js';
@@ -23,12 +24,16 @@ import { HistoryView } from './ui/history-view.js';
 import { InstallModal } from './ui/install-modal.js';
 import { LanguageToggle } from './ui/language-toggle.js';
 import { LogsView } from './ui/logs-view.js';
+import { OfflineToggle } from './ui/offline-toggle.js';
 import { PanelManager } from './ui/panels.js';
 import { PinButton } from './ui/pin-button.js';
 import { installPointerFocus } from './ui/pointer-focus.js';
 import { PunctuationToggle } from './ui/punctuation-toggle.js';
 import { SemanticView } from './ui/semantic-view.js';
 import { SoundToggle } from './ui/sound-toggle.js';
+import { CaretStyleToggle } from './ui/caret-style-toggle.js';
+import { RevisionLimit } from './ui/revision-limit.js';
+import { StartupToggle } from './ui/startup-toggle.js';
 import { installShortcuts } from './ui/shortcuts.js';
 import { StatusBar } from './ui/status-bar.js';
 import { ThemePicker } from './ui/theme-picker.js';
@@ -42,6 +47,9 @@ const SPEECH_LEVEL = 22;
 const storage = new Storage();
 const sound = new SoundPlayer();
 new SoundToggle({ storage, sound });
+new CaretStyleToggle({ storage });
+const startup = new StartupToggle({ storage });
+const revisions = new RevisionLimit({ storage });
 const log = new Logger();
 const toast = new Toast();
 const status = new StatusBar();
@@ -49,13 +57,14 @@ const editor = new Editor();
 new ThickCaret(editor.el, { log, drawAt: () => dictation.interimEnd });
 installPointerFocus({ editor });
 const corrected = new CorrectedPane({ toast });
-const history = new SessionHistory({ storage });
+const history = new SessionHistory({ storage, revisionLimit: () => revisions.limit });
 
 const SpeechRecognition = window.SpeechRecognition ?? window.webkitSpeechRecognition;
 const loudness = new LoudnessTracker({ speechLevel: SPEECH_LEVEL });
 const loudToggle = new LoudToggle({ storage, sound });
 const dictation = new Dictation({
     editor,
+    log,
     loudness: { tracker: loudness, enabled: () => loudToggle.enabled },
     createRecognition: () => (SpeechRecognition ? new SpeechRecognition() : null),
 });
@@ -81,21 +90,29 @@ new LogsView({ log, panels, storage, sound });
 new AiStatusView({ ai });
 new ExternalAiForm({ ai, sound });
 new LanguageToggle({ dictation, sound });
+new CaseBar({ field: corrected.field, getLanguage: () => dictation.language, sound });
 new DictationButton({ dictation, status });
 const punctuation = new PunctuationToggle({ storage, ai, sound });
+// before ai.init(): offline, the external provider must not be asked for anything
+const network = new OfflineToggle({ storage, dictation, ai, Recognition: SpeechRecognition, toast, log, sound });
 const emptyState = new EmptyState({ editor, dictation });
 const copyButton = new CopyButton({ editor, corrected, sound });
 new PinButton({ toast, sound }).load();
 
+function openNote(text, id) {
+    history.continueNote(id);
+    // Saved sessions are trimmed; dictated text ends with a space, so the next phrase must not stick to the last word.
+    const loaded = `${text} `;
+    editor.setText(loaded);
+    editor.setCaret(loaded.length);
+    dictation.moveTo(loaded.length);
+}
+
 new HistoryView({
     history,
     sound,
-    onSelect(text) {
-        // Saved sessions are trimmed; dictated text ends with a space, so the next phrase must not stick to the last word.
-        const loaded = `${text} `;
-        editor.setText(loaded);
-        editor.setCaret(loaded.length);
-        dictation.moveTo(loaded.length);
+    onSelect(text, id) {
+        openNote(text, id);
         panels.close('history');
         sound.play('select');
         editor.focus();
@@ -126,6 +143,8 @@ dictation.on('status', ({ text, active }) => status.set(text, active));
 dictation.on('toast', ({ text, ms }) => toast.show(text, ms));
 dictation.on('started', () => waveform.start());
 dictation.on('began', () => sound.play('start'));
+dictation.on('deaf', ({ deaf }) => waveform.canvas.classList.toggle('deaf', deaf));
+dictation.on('interrupted', () => sound.play('warning'));
 dictation.on('ended', ({ failed }) => sound.play(failed ? 'error' : 'stop'));
 dictation.on('stopped', () => {
     loudness.discardSegment();
@@ -133,7 +152,7 @@ dictation.on('stopped', () => {
     dots.classList.remove('show');
 });
 dictation.on('finished', ({ text }) => {
-    if (text.trim()) corrected.append(`${punctuation.apply(text, dictation.language).trimEnd()} `);
+    if (text.trim()) corrected.sync();
     corrected.show();
     const full = corrected.value.trim() || editor.value.trim();
     if (full.length > MIN_AUTOSAVE_LENGTH) history.add(full);
@@ -144,6 +163,7 @@ function startNewNote() {
     panels.close('semantic');
     const text = corrected.value.trim() || editor.value.trim();
     if (text) history.add(text);
+    history.startNote();
     editor.setText('');
     corrected.clear();
     dictation.moveTo(0);
@@ -164,12 +184,16 @@ installShortcuts({
     },
 });
 
-watchConnectivity({ toast, ai, sound });
+watchConnectivity({ toast, ai, sound, isOfflineMode: () => network.offline });
 
 new HotkeyPoller({
     onSignal: action => (action === 'stop' ? dictation.stop() : dictation.start()),
 }).start();
 
 ai.init();
-history.load();
+history.load().then(() => {
+    const [last] = history.items;
+    // the user may have started typing or dictating while the history was loading
+    if (startup.lastNote && last && !editor.value && !dictation.listening) openNote(last.text, last.id);
+});
 editor.focus();
