@@ -4,6 +4,7 @@ const $ = selector => document.querySelector(selector);
 const $$ = selector => [...document.querySelectorAll(selector)];
 const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const root = document.documentElement;
+const t = JSON.parse($('#strings').textContent);
 const setAccent = color => root.style.setProperty('--accent', color);
 const press = (buttons, active) => buttons.forEach(b => b.setAttribute('aria-pressed', String(b === active)));
 
@@ -32,19 +33,24 @@ addEventListener('scroll', () => {
 const typed = $('#typed');
 const interim = $('#interim');
 const keycap = $('.keycap');
-const SCRIPT = [
-    ['say', 'dzień dobry'], ['key', ',', ','], ['key', '\n', '⏎ Enter'],
-    ['say', 'przesyłam ustalenia po spotkaniu'], ['key', ':', ':'], ['key', '\n', '⏎ Enter'], ['key', '- ', '−'],
-    ['say', 'nowy termin to piątek'], ['key', '!', '!'], ['key', '\n', '⏎ Enter'], ['key', '- ', '−'],
-    ['say', 'czy możesz to potwierdzić'], ['key', '?', '?'],
-];
-const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
+// a pause holds the demo between two steps and freezes the CSS animations
+let resume = null;
+let paused = Promise.resolve();
+const sleep = ms => new Promise(resolve => setTimeout(resolve, ms)).then(() => paused);
+$('.pause').addEventListener('click', event => {
+    const stop = !resume;
+    if (stop) paused = new Promise(resolve => { resume = resolve; });
+    else { resume(); resume = null; }
+    root.classList.toggle('paused', stop);
+    event.target.setAttribute('aria-pressed', String(stop));
+    event.target.textContent = stop ? t.play : t.pause;
+});
 const gap = () => (/(^|\s)$/.test(typed.textContent) ? '' : ' ');
 
 async function demo() {
     for (;;) {
         typed.textContent = '';
-        for (const [kind, text, label] of SCRIPT) {
+        for (const [kind, text, label] of t.demo) {
             if (kind === 'say') {
                 const words = text.split(' ');
                 for (let i = 1; i <= words.length; i++) {
@@ -66,8 +72,10 @@ async function demo() {
         await sleep(3200);
     }
 }
-if (still) typed.textContent = 'dzień dobry,\nprzesyłam ustalenia po spotkaniu:\n- nowy termin to piątek!\n- czy możesz to potwierdzić?';
-else demo();
+if (still) {
+    typed.textContent = t.demo.reduce((text, [kind, part]) => text + (kind === 'say' && /[^\s]$/.test(text) ? ' ' : '') + part, '');
+    $('.pause').hidden = true;
+} else demo();
 
 const wave = $('.wave');
 for (let i = 0; i < 48; i++) {
@@ -79,15 +87,11 @@ for (let i = 0; i < 48; i++) {
 
 // ── online / offline diagram ──
 const modes = $$('[data-mode][type="button"]');
-const STATUS = {
-    online: 'Online: dźwięk trafia do serwera Google przez Chrome.',
-    offline: 'Offline: mowa i tekst nie wychodzą z komputera. Zewnętrzne AI jest wyłączone.',
-};
 function setMode(button) {
     press(modes, button);
     $('.flow').dataset.mode = button.dataset.mode;
     $('.sides').dataset.mode = button.dataset.mode;
-    $('.status').textContent = STATUS[button.dataset.mode];
+    $('.status').textContent = t.status[button.dataset.mode];
 }
 modes.forEach(button => button.addEventListener('click', () => setMode(button)));
 setMode(modes[0]);
@@ -103,16 +107,17 @@ themes.forEach(button => button.addEventListener('click', () => {
 // ── text styles, rewritten by the app's own code ──
 const styled = $('#styled');
 const original = styled.textContent;
-const buttons = [{ id: 'none', label: 'oryginał', name: 'Tekst wyjściowy', apply: text => text }, ...TEXT_CASES]
+// the programmers' styles of the app are left out here
+const buttons = [{ id: 'none', apply: text => text }, ...TEXT_CASES]
+    .filter(style => style.id in t.cases)
     .map(style => {
         const button = document.createElement('button');
         button.type = 'button';
-        button.textContent = style.label;
-        button.title = style.name;
+        button.textContent = t.cases[style.id];
         button.setAttribute('aria-pressed', String(style.id === 'none'));
         button.addEventListener('click', () => {
             press(buttons, button);
-            styled.textContent = style.apply(original, 'pl-PL');
+            styled.textContent = style.apply(original, t.locale);
         });
         return button;
     });

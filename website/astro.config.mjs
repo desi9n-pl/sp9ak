@@ -4,6 +4,7 @@ import { defineConfig } from 'astro/config';
 // Asset paths are relative to the page, so the build works in the root of a domain and in a subfolder.
 export default defineConfig({
     // the styles sit inside the page: from a separate file the same relative prefix would break the fonts
-    build: { assetsPrefix: '.', inlineStylesheets: 'always' },
+    // pages are files (en.html), so the same relative paths serve both languages
+    build: { format: 'file', assetsPrefix: '.', inlineStylesheets: 'always' },
     vite: { server: { fs: { allow: ['..'] } } },
 });

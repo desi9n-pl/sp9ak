@@ -12,4 +12,5 @@ node shots.mjs                     # od nowa zrzuty aplikacji w trzech motywach 
 ./film.sh <ścieżka>/sp9ak-reklama-16x9.mp4   # osadza film; bez niego sekcja pokazuje opis
 ```
 
-Teksty o funkcjach są w `src/pages/index.astro` i nie aktualizują się same.
+Teksty obu wersji (PL: `index.html`, EN: `en.html`) są w `src/i18n.js` i nie aktualizują się same.
+Układ jest wspólny, w `src/components/Landing.astro`. Film i zrzuty aplikacji są tylko po polsku.

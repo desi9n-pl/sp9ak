@@ -1,0 +1,176 @@
+---
+import fs from 'node:fs';
+import wordmark from '../../../marketing/sp9ak-logo.svg?raw';
+import { STRINGS } from '../i18n.js';
+import '../styles.css';
+
+const t = STRINGS[Astro.props.lang];
+const repo = 'https://github.com/desi9n-pl/sp9ak';
+// the film is rendered locally and not kept in git: the section shows it only when it is there
+const film = fs.existsSync('public/film/sp9ak.mp4');
+
+// card width and picture, the texts are in i18n.js
+const features = [
+    ['wide', 'keys'], ['', 'lang'], ['', 'punct'], ['', 'ai'], ['', 'history'],
+    ['', 'hotkey'], ['', 'pin'], ['', 'caret'], ['', 'sound'], ['wide', 'access'],
+];
+// what the page's script writes by itself
+const { demo, status, cases, locale, pause, play } = t;
+const strings = { demo, status, cases, locale, pause, play };
+---
+<!doctype html>
+<html lang={t.lang}>
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{t.title}</title>
+    <meta name="description" content={t.description} />
+    <meta property="og:title" content={t.title} />
+    <meta property="og:description" content={t.description} />
+    <link rel="icon" href="favicon.svg" />
+    <script is:inline>document.documentElement.classList.add('js');</script>
+</head>
+<body>
+    <div class="aurora" aria-hidden="true"><i></i><i></i><i></i></div>
+    <div class="progress" aria-hidden="true"></div>
+    <nav>
+        <a href="#top" class="brand" aria-label={t.home} set:html={wordmark} />
+        <div class="links">
+            <a class="wide-only" href="#funkcje">{t.nav.features}</a><a class="wide-only" href="#schemat">{t.nav.how}</a><a class="roomy" href="#motywy">{t.nav.themes}</a><a href="#start">{t.nav.start}</a><a href={repo}>GitHub</a>
+            <a class="lang-switch" href={t.other.href} hreflang={t.other.lang} lang={t.other.lang} title={t.other.title}>{t.other.label}</a>
+        </div>
+    </nav>
+
+    <main id="top">
+        <section class="hero" data-accent="#fb8c00">
+            <div class="copy reveal">
+                <p class="eyebrow">{t.eyebrow}</p>
+                <h1><span>{t.headline[0]}</span> <span>{t.headline[1]}&nbsp;<em>{t.headline[2]}</em>.</span></h1>
+                <p class="lead">{t.lead}</p>
+                <p class="actions"><a class="btn" href="#start">{t.download}</a><a class="btn ghost" href="#funkcje">{t.see}</a></p>
+                <p class="note">{t.privacy}</p>
+            </div>
+            <figure class="demo reveal">
+                <div class="window" aria-hidden="true">
+                    <div class="bar"><b></b><b></b><b></b><span>sp9ak</span></div>
+                    <div class="paper"><p><span id="typed"></span><span id="interim"></span><span class="thick"></span></p></div>
+                    <div class="wave"></div>
+                    <div class="chips"><span>✦ AI</span><span>Online</span><span>{t.lang.toUpperCase()}</span><span class="rec">{t.listening}</span></div>
+                </div>
+                <div class="keycap" aria-hidden="true"></div>
+                <figcaption>{t.demoCaption} <button type="button" class="pause" aria-pressed="false">{t.pause}</button></figcaption>
+            </figure>
+        </section>
+
+        <section id="funkcje" data-accent="#a855f7">
+            <h2 class="reveal">{t.featuresTitle[0]} <em>{t.featuresTitle[1]}</em></h2>
+            <ul class="bento">
+                {features.map(([size, icon], i) => (
+                    <li class:list={['card', 'reveal', size]} style={`--i:${i % 4}`}>
+                        <div class:list={['art', icon]} aria-hidden="true">
+                            {icon === 'keys' && <><kbd>⏎</kbd><kbd>−</kbd><kbd>!</kbd><kbd>?</kbd></>}
+                            {icon === 'lang' && <><b>PL</b><b>EN</b></>}
+                            {icon === 'punct' && <><b>{t.punctDemo[0]}</b><b class="mark">,</b><b>{t.punctDemo[1]}</b></>}
+                            {icon === 'ai' && <><s>{t.aiDemo[0]}</s><b>{t.aiDemo[1]}</b></>}
+                            {icon === 'history' && <><i></i><i></i><i></i></>}
+                            {icon === 'hotkey' && <><kbd>Ctrl</kbd><kbd>F11</kbd></>}
+                            {icon === 'pin' && <><i></i><i></i></>}
+                            {icon === 'caret' && <><b>{t.caretDemo}</b><i></i></>}
+                            {icon === 'sound' && <><i></i><i></i><i></i><i></i><i></i></>}
+                            {icon === 'access' && <><kbd>Ctrl+D</kbd><kbd>Ctrl+C</kbd><kbd>Ctrl+N</kbd></>}
+                        </div>
+                        <h3>{t.features[icon][0]}</h3>
+                        <p>{t.features[icon][1]}</p>
+                    </li>
+                ))}
+            </ul>
+        </section>
+
+        <section id="schemat" data-accent="#22c55e">
+            <h2 class="reveal">{t.howTitle[0]} <em>{t.howTitle[1]}</em></h2>
+            <p class="lead reveal">{t.howLead}</p>
+            <div class="switch reveal" role="group" aria-label={t.modeLabel}>
+                <button type="button" data-mode="online" aria-pressed="true">Online</button>
+                <button type="button" data-mode="offline" aria-pressed="false">Offline</button>
+            </div>
+            <p class="status reveal" aria-live="polite"></p>
+            <ol class="flow reveal" data-mode="online">
+                <li><strong>{t.flow.mic[0]}</strong><small>{t.flow.mic[1]}</small></li>
+                <li class="chrome"><strong>{t.flow.chrome[0]}</strong><small>{t.flow.chrome[1]}</small></li>
+                <li class="engine">
+                    <span class="on"><strong>{t.flow.online[0]}</strong><small>{t.flow.online[1]}</small></span>
+                    <span class="off"><strong>{t.flow.offline[0]}</strong><small>{t.flow.offline[1]}</small></span>
+                </li>
+                <li class="app"><strong>{t.flow.app[0]}</strong><small>{t.flow.app[1]}</small></li>
+                <li><strong>{t.flow.clipboard[0]}</strong><small>{t.flow.clipboard[1]}</small></li>
+            </ol>
+            <ul class="sides reveal">
+                <li><strong>{t.sides.nano[0]}</strong> {t.sides.nano[1]}</li>
+                <li class="external"><strong>{t.sides.external[0]}</strong> {t.sides.external[1]}</li>
+                <li><strong>{t.sides.history[0]}</strong> {t.sides.history[1]}</li>
+            </ul>
+        </section>
+
+        <section id="motywy" data-accent="#38bdf8">
+            <h2 class="reveal">{t.themesTitle[0]} <em>{t.themesTitle[1]}</em></h2>
+            <div class="split">
+                <div class="reveal">
+                    <div class="switch themes" role="group" aria-label={t.themesLabel}>
+                        <button type="button" data-theme-shot="dark" data-color="#818cf8" aria-pressed="true">{t.themes.dark}</button>
+                        <button type="button" data-theme-shot="light" data-color="#38bdf8" aria-pressed="false">{t.themes.light}</button>
+                        <button type="button" data-theme-shot="sepia" data-color="#d9a05b" aria-pressed="false">{t.themes.sepia}</button>
+                    </div>
+                    <div class="shots">
+                        <img class="shown" data-shot="dark" src="shots/dark.webp" width="600" height="560" loading="lazy" alt={t.shots.dark} />
+                        <img data-shot="light" src="shots/light.webp" width="600" height="560" loading="lazy" alt={t.shots.light} />
+                        <img data-shot="sepia" src="shots/sepia.webp" width="600" height="560" loading="lazy" alt={t.shots.sepia} />
+                    </div>
+                </div>
+                <div class="styles reveal">
+                    <h3>{t.casesTitle}</h3>
+                    <p>{t.casesLead}</p>
+                    <output id="styled" aria-live="polite">{t.sample}</output>
+                    <div class="cases"></div>
+                </div>
+            </div>
+        </section>
+
+        <section id="film" data-accent="#ec4899">
+            <h2 class="reveal">{t.filmTitle[0]} <em>{t.filmTitle[1]}</em></h2>
+            {film ? (
+                <video class="reveal" controls preload="metadata" poster="film/poster.webp" src="film/sp9ak.mp4"></video>
+            ) : (
+                <p class="lead reveal">Film pojawi się tutaj po dodaniu go skryptem <code>website/film.sh</code>.</p>
+            )}
+            <p class="note reveal">{t.filmNote}</p>
+        </section>
+
+        <section id="start" data-accent="#fb8c00">
+            <h2 class="reveal">{t.startTitle[0]} <em>{t.startTitle[1]}</em></h2>
+            <div class="split">
+                <ul class="needs reveal">
+                    {t.needs.map(need => <li>{need}</li>)}
+                </ul>
+                <div class="terminal reveal">
+                    <h3>{t.freeTitle}</h3>
+                    <p>{t.freeText}</p>
+                    <pre><code><span>$</span> ./sp9ak.sh</code></pre>
+                    <p>{t.startCommand}</p>
+                </div>
+            </div>
+            <p class="repo reveal"><a class="btn" href={repo}>{t.github}</a></p>
+            <aside class="ad reveal">
+                <div>
+                    <p class="eyebrow">{t.ad.by}</p>
+                    <h3>{t.ad.title}</h3>
+                    <p>{t.ad.text}</p>
+                </div>
+                <a class="btn ghost" href={t.ad.href}>{t.ad.button}</a>
+            </aside>
+            <footer>sp9ak · <a href={t.ad.href}>desi9n.pl</a> · <a href={repo}>GitHub</a></footer>
+        </section>
+    </main>
+    <script type="application/json" id="strings" set:html={JSON.stringify(strings)} />
+    <script>import '../scripts/main.js';</script>
+</body>
+</html>
