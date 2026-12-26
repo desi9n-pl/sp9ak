@@ -35,9 +35,18 @@ const strings = { demo, status, cases, locale, pause, play };
     <div class="progress" aria-hidden="true"></div>
     <nav>
         <a href="#top" class="brand" aria-label={t.home} set:html={wordmark} />
-        <div class="links">
-            <a class="wide-only" href="#funkcje">{t.nav.features}</a><a class="wide-only" href="#schemat">{t.nav.how}</a><a class="roomy" href="#motywy">{t.nav.themes}</a><a href="#start">{t.nav.start}</a><a href={repo}>GitHub</a>
+        <div class="right">
+            <ul class="links" id="menu">
+                <li><a href="#funkcje">{t.nav.features}</a></li>
+                <li><a href="#schemat">{t.nav.how}</a></li>
+                <li><a href="#motywy">{t.nav.themes}</a></li>
+                <li><a href="#film">{t.nav.film}</a></li>
+                <li><a href="#start">{t.nav.start}</a></li>
+                <li><a href="#autor">{t.nav.about}</a></li>
+                <li><a href={repo}>GitHub</a></li>
+            </ul>
             <a class="lang-switch" href={t.other.href} hreflang={t.other.lang} lang={t.other.lang} title={t.other.title}>{t.other.label}</a>
+            <button type="button" class="burger" aria-controls="menu" aria-expanded="false" aria-label={t.nav.menu}><i></i><i></i><i></i></button>
         </div>
     </nav>
 
@@ -159,7 +168,7 @@ const strings = { demo, status, cases, locale, pause, play };
                 </div>
             </div>
             <p class="repo reveal"><a class="btn" href={repo}>{t.github}</a></p>
-            <aside class="ad reveal">
+            <aside class="ad reveal" id="autor">
                 <div>
                     <p class="eyebrow">{t.ad.by}</p>
                     <h3>{t.ad.title}</h3>

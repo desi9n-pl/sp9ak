@@ -21,6 +21,10 @@ const middle = new IntersectionObserver(entries => entries.forEach(entry => {
     const section = entry.target;
     const chosen = section.id === 'motywy' && $('.themes [aria-pressed="true"]');
     setAccent(chosen ? chosen.dataset.color : section.dataset.accent);
+    $$('#menu a[href^="#"]').forEach(link => {
+        if (link.hash === `#${section.id}`) link.setAttribute('aria-current', 'true');
+        else link.removeAttribute('aria-current');
+    });
 }), { rootMargin: '-50% 0px -50% 0px' });
 $$('section').forEach(section => middle.observe(section));
 
@@ -28,6 +32,21 @@ addEventListener('scroll', () => {
     const range = root.scrollHeight - innerHeight;
     root.style.setProperty('--scroll', String(range > 0 ? scrollY / range : 0));
 }, { passive: true });
+
+// ── menu: a button opens it on narrow screens ──
+const burger = $('.burger');
+const openMenu = open => {
+    burger.setAttribute('aria-expanded', String(open));
+    $('nav').classList.toggle('open', open);
+};
+burger.addEventListener('click', () => openMenu(burger.getAttribute('aria-expanded') !== 'true'));
+$('#menu').addEventListener('click', event => event.target.closest('a') && openMenu(false));
+addEventListener('keydown', event => {
+    if (event.key !== 'Escape' || !$('nav').classList.contains('open')) return;
+    openMenu(false);
+    burger.focus();
+});
+document.addEventListener('click', event => event.target.closest('nav') || openMenu(false));
 
 // ── hero demo: words arrive as interim text, keys land behind the phrase ──
 const typed = $('#typed');

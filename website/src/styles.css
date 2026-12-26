@@ -21,11 +21,15 @@ a { color: inherit; }
 
 nav { position: fixed; z-index: 2; top: 0; left: 0; right: 0; display: flex; justify-content: space-between; align-items: center; padding: 14px max(20px, 5vw); background: #0e0b1acc; backdrop-filter: blur(12px); }
 .brand svg { display: block; width: 92px; height: auto; }
-.links { display: flex; gap: clamp(12px, 3vw, 30px); font-size: 14px; }
-.links a { text-decoration: none; color: var(--muted); padding: 4px 0; }
+.right { display: flex; align-items: center; gap: clamp(12px, 2.4vw, 28px); }
+.links { display: flex; gap: clamp(12px, 2.4vw, 28px); list-style: none; font-size: 14px; }
+.links a { display: block; text-decoration: none; color: var(--muted); padding: 4px 0; border-bottom: 2px solid transparent; }
 .links a:hover { color: var(--text); }
-.links .lang-switch { padding: 3px 10px; border: 1px solid var(--line); border-radius: 999px; color: var(--text); font-weight: 700; }
+.links a[aria-current] { color: var(--text); border-color: var(--accent); }
+.lang-switch { padding: 3px 10px; border: 1px solid var(--line); border-radius: 999px; font-size: 14px; font-weight: 700; text-decoration: none; }
+.burger { display: none; }
 
+section, .ad { scroll-margin-top: 20px; }
 section { min-height: 100svh; max-width: 1180px; margin: 0 auto; padding: 100px 24px 60px; display: flex; flex-direction: column; justify-content: center; gap: 26px; }
 h1 { font-size: clamp(46px, 7.4vw, 92px); line-height: 1; letter-spacing: -.025em; }
 h1 span { display: block; }
@@ -150,11 +154,19 @@ footer { margin-top: 40px; text-align: center; color: var(--muted); }
     .flow li { min-height: 88px; }
     .flow li:not(:last-child)::after { left: 50%; top: 100%; width: 4px; height: 26px; margin: 0 0 0 -2px; background: repeating-linear-gradient(180deg, var(--accent) 0 7px, transparent 7px 13px); animation: none; }
     .sides { grid-template-columns: 1fr; }
-    .links .wide-only { display: none; }
     .window { transform: none; }
     .keycap { right: 8px; }
 }
-@media (max-width: 360px) { .links .roomy { display: none; } }
+/* without the script the links stay in a wrapping row, with it they hide behind the button */
+@media (max-width: 880px) {
+    .links { flex-wrap: wrap; justify-content: flex-end; }
+    .js .burger { display: grid; gap: 4px; padding: 10px 9px; border-radius: 10px; }
+    .burger i { width: 20px; height: 2px; background: var(--text); }
+    .js .links { display: none; position: absolute; left: 0; right: 0; top: 100%; flex-direction: column; gap: 0; padding: 8px 5vw 14px; background: var(--bg); border-bottom: 1px solid var(--line); font-size: 17px; }
+    .js nav.open .links { display: flex; }
+    .js .links a { padding: 12px 0; border-bottom: 1px solid var(--line); }
+    .js .links a[aria-current] { color: var(--accent); }
+}
 @media (max-width: 480px) { .bento { grid-template-columns: 1fr; } .card.wide { grid-column: auto; } }
 @media (prefers-reduced-motion: reduce) {
     html { scroll-behavior: auto; }
