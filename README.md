@@ -19,6 +19,19 @@ Lokalna aplikacja webowa do dyktowania głosowego po polsku i angielsku. Do rozp
 
 ---
 
+## macOS
+
+`./sp9ak.sh` działa też na macOS. Zainstaluj [Chrome Beta](https://www.google.com/chrome/beta/) w katalogu `Applications`
+(systemowym lub własnym) i Pythona 3, potem uruchom skrypt z Terminala. Różnice względem Linuksa:
+
+- nie ma ikony w zasobniku, globalnego skrótu ani okna „zawsze na wierzchu” (wymagają X11),
+- zamknięcie okna nie kończy programu: zakończ go przez **Cmd+Q**; ponowne `./sp9ak.sh` otwiera okno od nowa,
+- skróty w aplikacji używają klawisza **Ctrl**, nie Cmd.
+
+Kroki poniżej opisują Linuksa; flagi Gemini Nano ustawia się tak samo.
+
+---
+
 ## Krok 1 — Instalacja Chrome Beta
 
 1. Otwórz terminal i pobierz pakiet `.deb`:
