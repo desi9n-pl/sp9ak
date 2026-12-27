@@ -78,9 +78,10 @@ export const STRINGS = {
         ad: {
             by: 'sp9ak tworzy desi9n.pl',
             title: 'Pomagamy firmom wdrażać technologię',
-            text: 'Software house z Krakowa: systemy dedykowane, aplikacje mobilne, strony internetowe i audyty dostępności (WCAG). Potrzebujesz czegoś szytego na miarę?',
-            button: 'Porozmawiajmy',
-            href: 'https://desi9n.pl',
+            text: 'Software house z Krakowa: systemy dedykowane, aplikacje mobilne, strony internetowe i audyty dostępności (WCAG). sp9ak pokazuje, jak pracujemy. Potrzebujesz czegoś szytego na miarę?',
+            button: 'Porozmawiajmy o projekcie',
+            work: 'Zobacz nasze realizacje',
+            href: 'https://desi9n.pl/',
         },
         demo: [
             ['say', 'dzień dobry'], ['key', ',', ','], ['key', '\n', '⏎ Enter'],
@@ -168,8 +169,9 @@ export const STRINGS = {
         ad: {
             by: 'sp9ak is made by desi9n.pl',
             title: 'We help companies put technology to work',
-            text: 'A software house from Kraków, Poland: custom systems, mobile apps, websites and accessibility (WCAG) audits. Need something made to measure?',
-            button: 'Let’s talk',
+            text: 'A software house from Kraków, Poland: custom systems, mobile apps, websites and accessibility (WCAG) audits. sp9ak shows how we work. Need something made to measure?',
+            button: 'Talk to us about your project',
+            work: 'See our work',
             href: 'https://desi9n.pl/en',
         },
         demo: [

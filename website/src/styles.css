@@ -132,6 +132,8 @@ video { width: 100%; max-height: 66svh; border-radius: 20px; background: #000; b
 .ad h3 { font-size: 24px; margin: 4px 0 6px; }
 .ad div > p:last-child { color: var(--muted); font-size: 15px; }
 .ad .btn { margin: 0; }
+.ad .ad-actions { display: flex; flex-wrap: wrap; gap: 12px; margin: 0; }
+.by { color: inherit; }
 footer { margin-top: 40px; text-align: center; color: var(--muted); }
 
 .js .reveal { opacity: 0; transform: translateY(36px); transition: opacity .7s calc(var(--i, 0) * 90ms), transform .7s calc(var(--i, 0) * 90ms), translate .25s, border-color .25s; }
