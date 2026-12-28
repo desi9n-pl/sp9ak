@@ -160,18 +160,18 @@ try {
         const { page, ctx } = await dictPage();
         const on = () => page.evaluate(() => document.getElementById('dictBtn').classList.contains('on'));
         await page.waitForTimeout(700);   // the page records the baseline counter
-        await fetch(`${BASE}/api/hotkey`, { method: 'POST' });
+        await fetch(`${BASE}/api/hotkey`, { method: 'POST', headers: { 'Content-Type': 'application/json' } });
         await page.waitForFunction(() => document.getElementById('dictBtn').classList.contains('on'));
-        await fetch(`${BASE}/api/hotkey`, { method: 'POST' });
+        await fetch(`${BASE}/api/hotkey`, { method: 'POST', headers: { 'Content-Type': 'application/json' } });
         await page.waitForTimeout(1200);
         assert.equal(await on(), true, 'drugi sygnał nie powinien wyłączać dyktowania');
         await page.evaluate(() => window.__say('podyktowane skrótem'));
         // Ctrl+Shift+F11: end dictation
-        await fetch(`${BASE}/api/hotkey`, { method: 'POST', body: JSON.stringify({ action: 'stop' }) });
+        await fetch(`${BASE}/api/hotkey`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'stop' }) });
         await page.waitForFunction(() => !document.getElementById('dictBtn').classList.contains('on'));
         assert.match(await page.inputValue('#corrected'), /Podyktowane skrótem/);
         // stop while idle must not start anything
-        await fetch(`${BASE}/api/hotkey`, { method: 'POST', body: JSON.stringify({ action: 'stop' }) });
+        await fetch(`${BASE}/api/hotkey`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'stop' }) });
         await page.waitForTimeout(1200);
         assert.equal(await on(), false, 'stop nie może włączać dyktowania');
         await ctx.close();
