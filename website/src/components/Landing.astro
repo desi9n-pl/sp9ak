@@ -6,6 +6,10 @@ import '../styles.css';
 
 const t = STRINGS[Astro.props.lang];
 const repo = 'https://github.com/desi9n-pl/sp9ak';
+// links to the maker's site say where the visitor came from
+const maker = anchor => `${t.ad.href}?utm_source=sp9ak&utm_medium=referral${anchor}`;
+const address = lang => new URL(lang === 'pl' ? './' : 'en.html', Astro.site).href;
+const preview = new URL(`og-${t.lang}.png`, Astro.site).href;
 // the film is rendered locally and not kept in git: the section shows it only when it is there
 const film = fs.existsSync('public/film/sp9ak.mp4');
 
@@ -17,6 +21,17 @@ const features = [
 // what the page's script writes by itself
 const { demo, status, cases, locale, pause, play } = t;
 const strings = { demo, status, cases, locale, pause, play };
+// tells search engines what the program is and who makes it
+const about = {
+    '@context': 'https://schema.org',
+    '@type': 'SoftwareApplication',
+    name: 'sp9ak',
+    description: t.description,
+    applicationCategory: 'UtilitiesApplication',
+    operatingSystem: 'Linux, macOS',
+    offers: { '@type': 'Offer', price: '0', priceCurrency: 'PLN' },
+    publisher: { '@type': 'Organization', name: 'desi9n.pl', url: 'https://desi9n.pl/' },
+};
 ---
 <!doctype html>
 <html lang={t.lang}>
@@ -27,6 +42,18 @@ const strings = { demo, status, cases, locale, pause, play };
     <meta name="description" content={t.description} />
     <meta property="og:title" content={t.title} />
     <meta property="og:description" content={t.description} />
+    <link rel="canonical" href={address(t.lang)} />
+    <link rel="alternate" hreflang="pl" href={address('pl')} />
+    <link rel="alternate" hreflang="en" href={address('en')} />
+    <link rel="alternate" hreflang="x-default" href={address('en')} />
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content={address(t.lang)} />
+    <meta property="og:locale" content={t.locale.replace('-', '_')} />
+    <meta property="og:image" content={preview} />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content={t.title} />
+    <meta name="twitter:card" content="summary_large_image" />
     <link rel="icon" href="favicon.svg" />
     <script is:inline>document.documentElement.classList.add('js');</script>
 </head>
@@ -58,6 +85,7 @@ const strings = { demo, status, cases, locale, pause, play };
                 <p class="lead">{t.lead}</p>
                 <p class="actions"><a class="btn" href="#start">{t.download}</a><a class="btn ghost" href="#funkcje">{t.see}</a></p>
                 <p class="note">{t.privacy}</p>
+                <p class="note"><a class="by" href="#autor">{t.ad.by}</a></p>
             </div>
             <figure class="demo reveal">
                 <div class="window" aria-hidden="true">
@@ -174,11 +202,15 @@ const strings = { demo, status, cases, locale, pause, play };
                     <h3>{t.ad.title}</h3>
                     <p>{t.ad.text}</p>
                 </div>
-                <a class="btn ghost" href={t.ad.href}>{t.ad.button}</a>
+                <p class="ad-actions">
+                    <a class="btn" href={maker('#kontakt')}>{t.ad.button}</a>
+                    <a class="btn ghost" href={maker('#realizacje')}>{t.ad.work}</a>
+                </p>
             </aside>
-            <footer>sp9ak · <a href={t.ad.href}>desi9n.pl</a> · <a href={repo}>GitHub</a></footer>
+            <footer>sp9ak · <a href={maker('')}>desi9n.pl</a> · <a href={repo}>GitHub</a></footer>
         </section>
     </main>
+    <script type="application/ld+json" set:html={JSON.stringify(about)} />
     <script type="application/json" id="strings" set:html={JSON.stringify(strings)} />
     <script>import '../scripts/main.js';</script>
 </body>

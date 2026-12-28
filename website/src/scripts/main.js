@@ -33,6 +33,11 @@ addEventListener('scroll', () => {
     root.style.setProperty('--scroll', String(range > 0 ? scrollY / range : 0));
 }, { passive: true });
 
+// looping animations run only in the sections on screen: the rest would cost time for nothing
+const onScreen = new IntersectionObserver(entries => entries.forEach(entry =>
+    entry.target.classList.toggle('off', !entry.isIntersecting)));
+$$('section').forEach(section => onScreen.observe(section));
+
 // ── menu: a button opens it on narrow screens ──
 const burger = $('.burger');
 const openMenu = open => {
