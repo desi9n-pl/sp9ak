@@ -52,6 +52,32 @@ class Handler(SimpleHTTPRequestHandler):
         except ValueError:
             return None
 
+    # ── kto pyta ─────────────────────────────────────────────────
+    # Serwer słucha tylko lokalnie, ale każda strona otwarta w przeglądarce też jest „lokalnie”.
+
+    def parse_request(self):
+        """Odrzuca cudzą nazwę hosta: tak wygląda odczyt historii przez DNS rebinding."""
+        if not super().parse_request():
+            return False
+        port = self.server.server_address[1]
+        if self.headers.get('Host', '').lower() in (f'127.0.0.1:{port}', f'localhost:{port}'):
+            return True
+        self.send_error(403)
+        return False
+
+    def _refusal(self):
+        """Status odmowy dla POST spoza aplikacji albo None.
+
+        Obca strona nie ustawi Content-Type: application/json bez zgody serwera (preflight),
+        której tu nie ma.
+        """
+        origin = self.headers.get('Origin')
+        if origin is not None and origin.lower() != 'http://' + self.headers['Host'].lower():
+            return 403
+        if self.headers.get_content_type() != 'application/json':
+            return 415
+        return None
+
     # ── routing ──────────────────────────────────────────────────
 
     def do_GET(self):
@@ -75,7 +101,11 @@ class Handler(SimpleHTTPRequestHandler):
         if handler is None:
             self._send_error_json(404, 'Nie ma takiego adresu')
             return
-        body = self._read_json()
+        body = self._read_json()  # czytamy też przy odmowie, żeby klient dostał status, a nie reset
+        refusal = self._refusal()
+        if refusal:
+            self._send_error_json(refusal, 'Żądanie spoza aplikacji')
+            return
         if body is None:
             self._send_error_json(400, 'Niepoprawny JSON')
             return

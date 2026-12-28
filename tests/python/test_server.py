@@ -44,10 +44,12 @@ class ServerTestCase(unittest.TestCase):
         cls.server.server_close()
         cls.tmp.cleanup()
 
-    def request(self, method, path, body=None, raw=None):
+    def request(self, method, path, body=None, raw=None, headers=None):
         connection = http.client.HTTPConnection('127.0.0.1', self.port)
         data = raw if raw is not None else (json.dumps(body).encode() if body is not None else None)
-        connection.request(method, path, body=data)
+        if headers is None:
+            headers = {'Content-Type': 'application/json'} if method == 'POST' else {}
+        connection.request(method, path, body=data, headers=headers)
         response = connection.getresponse()
         payload = response.read()
         connection.close()
@@ -56,6 +58,43 @@ class ServerTestCase(unittest.TestCase):
     def json_request(self, method, path, body=None, raw=None):
         response, payload = self.request(method, path, body, raw)
         return response.status, (json.loads(payload) if payload else None)
+
+
+class ForeignRequestTest(ServerTestCase):
+    """What another web page open in the same browser could send."""
+
+    def status(self, method, path, headers, body=None):
+        return self.request(method, path, body=body, headers=headers)[0].status
+
+    def setUp(self):
+        self.json_request('POST', '/api/sessions', [{'text': 'mine'}])
+
+    def assert_history_untouched(self):
+        self.assertEqual(self.json_request('GET', '/api/sessions')[1], [{'text': 'mine'}])
+
+    def test_refuses_a_foreign_host_name(self):
+        for path in ('/api/sessions', '/index.html'):
+            self.assertEqual(self.status('GET', path, {'Host': f'evil.example:{self.port}'}), 403)
+
+    def test_refuses_a_post_from_a_foreign_origin(self):
+        headers = {'Origin': 'https://evil.example', 'Content-Type': 'application/json'}
+        self.assertEqual(self.status('POST', '/api/sessions', headers, []), 403)
+        self.assert_history_untouched()
+
+    def test_refuses_a_post_a_page_can_send_without_preflight(self):
+        for headers in ({}, {'Content-Type': 'text/plain'}, {'Content-Type': 'application/x-www-form-urlencoded'}):
+            self.assertEqual(self.status('POST', '/api/sessions', headers, []), 415)
+        self.assert_history_untouched()
+
+    def test_refused_hotkey_does_not_fire(self):
+        before = self.json_request('GET', '/api/hotkey')[1]
+        self.status('POST', '/api/hotkey', {'Content-Type': 'text/plain'}, {'action': 'start'})
+        self.assertEqual(self.json_request('GET', '/api/hotkey')[1], before)
+
+    def test_accepts_the_app_under_both_local_names(self):
+        for host in (f'localhost:{self.port}', f'127.0.0.1:{self.port}'):
+            headers = {'Host': host, 'Origin': f'http://{host}', 'Content-Type': 'application/json; charset=utf-8'}
+            self.assertEqual(self.status('POST', '/api/sessions', headers, []), 204)
 
 
 class StaticFilesTest(ServerTestCase):

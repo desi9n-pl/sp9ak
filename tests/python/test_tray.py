@@ -34,6 +34,7 @@ class SendHotkeyTest(TrayTestCase):
         self.assertEqual(request.get_method(), 'POST')
         self.assertTrue(request.full_url.endswith('/api/hotkey'))
         self.assertEqual(json.loads(request.data), {'action': 'stop'})
+        self.assertEqual(request.get_header('Content-type'), 'application/json')
 
     def test_a_missing_server_is_not_an_error(self):
         with mock.patch.object(self.tray.urllib.request, 'urlopen', side_effect=urllib.error.URLError('down')):

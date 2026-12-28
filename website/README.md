@@ -9,6 +9,7 @@ npm install
 npm run dev                        # podgląd w trakcie pracy
 npm run build                      # wynik w dist/
 node shots.mjs                     # od nowa zrzuty aplikacji w trzech motywach (po zmianie wyglądu)
+node og.mjs                        # od nowa obrazki podglądu linku (po zmianie nagłówka)
 ./film.sh <ścieżka>/sp9ak-reklama-16x9.mp4   # osadza film; bez niego sekcja pokazuje opis
 ```
 
