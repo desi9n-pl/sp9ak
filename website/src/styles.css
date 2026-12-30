@@ -12,11 +12,16 @@ body { background: var(--bg); color: var(--text); font: 400 17px/1.55 Ubuntu, sy
 a { color: inherit; }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
 
-.aurora { position: fixed; inset: 0; z-index: -1; overflow: hidden; background-image: linear-gradient(#ffffff0a 1px, transparent 1px), linear-gradient(90deg, #ffffff0a 1px, transparent 1px); background-size: 48px 48px; }
+.aurora { position: fixed; inset: 0; z-index: -1; overflow: hidden; }
 .aurora i { position: absolute; width: 70vmax; height: 70vmax; border-radius: 50%; background: radial-gradient(closest-side, color-mix(in srgb, var(--accent) 36%, transparent), transparent); animation: drift 18s ease-in-out infinite alternate; }
 .aurora i:nth-child(1) { left: -25vmax; top: -30vmax; }
 .aurora i:nth-child(2) { right: -35vmax; top: 20vh; animation-delay: -6s; filter: hue-rotate(60deg); }
 .aurora i:nth-child(3) { left: 10vw; bottom: -45vmax; animation-delay: -12s; filter: hue-rotate(-60deg); }
+/* sound waves: sine curves of different pitch; a mask, so that they take the leading colour, and one period of travel makes a seamless loop */
+.aurora b { position: absolute; left: 0; right: calc(-1 * var(--w)); top: calc(50% - var(--h) / 2); height: var(--h); background: var(--accent); opacity: var(--o); mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 480 200' preserveAspectRatio='none'%3E%3Cpath d='M0 100C87-4 153-4 240 100S393 204 480 100' fill='none' stroke='%23000' stroke-width='2' vector-effect='non-scaling-stroke'/%3E%3C/svg%3E") 0 0 / var(--w) var(--h) repeat-x; animation: travel var(--t) linear infinite; }
+.aurora b:nth-of-type(1) { --w: 620px; --h: 340px; --o: .26; --t: 19s; }
+.aurora b:nth-of-type(2) { --w: 370px; --h: 210px; --o: .18; --t: 9s; filter: hue-rotate(60deg); }
+.aurora b:nth-of-type(3) { --w: 190px; --h: 90px; --o: .14; --t: 5s; animation-direction: reverse; filter: hue-rotate(-60deg); }
 .progress { position: fixed; z-index: 3; left: 0; top: 0; height: 3px; width: 100%; background: var(--accent); transform-origin: left; transform: scaleX(var(--scroll)); }
 
 nav { position: fixed; z-index: 2; top: 0; left: 0; right: 0; display: flex; justify-content: space-between; align-items: center; padding: 14px max(20px, 5vw); background: #0e0b1acc; backdrop-filter: blur(12px); }
@@ -139,6 +144,7 @@ footer { margin-top: 40px; text-align: center; color: var(--muted); }
 .js .reveal { opacity: 0; transform: translateY(36px); transition: opacity .7s calc(var(--i, 0) * 90ms), transform .7s calc(var(--i, 0) * 90ms), translate .25s, border-color .25s; }
 .js .reveal.in { opacity: 1; transform: none; }
 
+@keyframes travel { to { translate: calc(-1 * var(--w)) 0; } }
 @keyframes drift { to { transform: translate(12vw, 10vh) scale(1.2); } }
 @keyframes float { 50% { translate: 0 -10px; } }
 @keyframes blink { 50% { opacity: .15; } }
